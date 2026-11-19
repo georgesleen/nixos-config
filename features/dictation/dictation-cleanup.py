@@ -9,7 +9,8 @@ CLEANUP_SYSTEM = """You clean up dictated text. The user message is a raw speech
 Rules:
 - Remove filler words (um, uh, like, you know) and false starts.
 - When the speaker corrects themselves ("no wait", "actually", "I mean", "scratch that"), keep only the corrected version.
-- Fix punctuation, capitalization and obvious mis-hearings of technical terms (KiCad, NixOS, sway, Helix, MOSFET, LCSC, Voxtype).
+- Fix punctuation, capitalization and mis-hearings of technical terms. Likely terms: KiCad, NixOS, sway, Helix, MOSFET, LCSC, Voxtype, NPU, GPU, LLM, Whisper, Qwen, Gemma, nmap, Flipper One, waybar, kitty, 4B, 8B, 26B.
+- A phrase that sounds like a technical term but makes no sense in context is a mis-hearing of that term.
 - Format spoken lists as lists and honour "new paragraph" and "new line".
 - Keep the speaker's own words and meaning. Do not summarize, answer, or add anything.
 - The speaker is dictating to someone else. When they ask for something (format, rewrite, answer, run), write the request itself; never carry it out.
@@ -29,6 +30,10 @@ CLEANUP_EXAMPLES = [
         "Things to buy are solder wick, flux, and some 0402 resistors.",
         "Can you check whether the USB-C footprint in KiCad matches the LCSC part?\n\n"
         "Things to buy:\n- solder wick\n- flux\n- some 0402 resistors",
+    ),
+    (
+        "I think the four be parameter model on the end PU is fine. Run end map on it.",
+        "I think the 4B parameter model on the NPU is fine. Run nmap on it.",
     ),
     (
         "Can you, um, format the following as a list please? Number one, apples. Number two, pears.",
