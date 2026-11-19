@@ -2,7 +2,7 @@
 
 Hold Escape (F13 in the sway keymap), speak, release. Sway runs `voxtype record start` and `stop`. Voxtype sends the recording to `whisper-npu`, pipes the transcript through `dictation-cleanup`, then pastes the text with Ctrl+Shift+V (kitty maps Shift+Insert to the primary selection) and restores the clipboard. Typing it with wtype would press Enter at each newline and send a chat message early. When cleanup fails or times out, Voxtype pastes the raw transcript.
 
-Ctrl+Escape is command mode: Voxtype's `command` profile sends the transcript to `/command`, which returns one shell command. It is pasted, never run, so the user reviews it before pressing Enter.
+Ctrl+Escape is command mode: Voxtype's `command` profile sends the transcript to `/command`, which returns one shell command. It is pasted, never run, so the user reviews it before pressing Enter. The model drafts a command; when tldr has a page for its tool (`<tool>-<subcommand>` first, then `<tool>`, Linux before common), a second pass corrects the draft against that page's examples.
 
 ## whisper-npu
 

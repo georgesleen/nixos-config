@@ -82,6 +82,13 @@ let
     };
   };
 
+  # tldr example pages that command mode checks a drafted command against.
+  tldrPages = pkgs.fetchzip {
+    url = "https://github.com/tldr-pages/tldr/releases/download/v2.3/tldr-pages.en.zip";
+    hash = "sha256-kwjItyBMim0YAu8sruZhyiuuVDFYzK2FmmrlVrKsES4=";
+    stripRoot = false;
+  };
+
   # A resident OpenVINO server on the NPU; the compiled model is cached because
   # a cold NPU compile takes minutes.
   npuService = name: description: environment: {
@@ -149,6 +156,7 @@ in
         "CLEANUP_DEVICE=NPU"
         "CLEANUP_MODEL=${cleanupModel}"
         "CLEANUP_PORT=${toString ports.dictation-cleanup}"
+        "CLEANUP_TLDR_PAGES=${tldrPages}"
       ];
   systemd.user.services.whisper-npu =
     npuService "whisper-npu" "Whisper transcription server on the NPU"
