@@ -148,5 +148,28 @@ class UnloadTests(unittest.TestCase):
         self.assertEqual(len(unloads), 2)
 
 
+class NameGroupTests(unittest.TestCase):
+    def name_one(self, filename, description):
+        saved = photo.preview_jpeg, photo.describe, photo.taken_date
+        photo.preview_jpeg = lambda path, out: None
+        photo.describe = lambda jpeg, host, model: description
+        photo.taken_date = lambda path: "2026-09-12"
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                files = touch(tmp, filename)
+                [(_, new)] = photo.name_group(files, None, "", "", dry_run=True)
+                return new.name
+        finally:
+            photo.preview_jpeg, photo.describe, photo.taken_date = saved
+
+    def test_description_names_the_file(self):
+        self.assertEqual(self.name_one("IMG_0001.jpeg", "Desk lamp"), "2026-09-12_desk_lamp.jpeg")
+
+    def test_description_without_letters_gives_a_name_that_is_not_generated(self):
+        name = self.name_one("IMG_0001.png", "1 2")
+        self.assertEqual(name, "2026-09-12_image.png")
+        self.assertFalse(photo.is_generated(Path(name)))
+
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])

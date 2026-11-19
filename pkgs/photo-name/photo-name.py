@@ -220,6 +220,8 @@ def name_group(files, into, host, model, dry_run):
             name = slug(describe(jpeg, host, model))
         if not name:
             raise ValueError("empty description")
+        if not re.search("[a-z]", name):
+            name = media_kind(lead)
         date = taken_date(lead)
     except Exception as err:  # noqa: BLE001
         print(f"photo-name: {lead}: {err}", file=sys.stderr)
