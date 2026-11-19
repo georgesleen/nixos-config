@@ -108,7 +108,12 @@ in
     settings = {
       # Sway calls `voxtype record` on the push-to-talk key.
       hotkey.enabled = false;
-      # On any cleanup failure Voxtype types the raw transcript.
+      # A paste keeps newlines from pressing Enter in chat boxes and terminals;
+      # Ctrl+Shift+V pastes the clipboard in kitty and as plain text in browsers.
+      output.mode = "paste";
+      output.paste_keys = "ctrl+shift+v";
+      output.restore_clipboard = true;
+      # On any cleanup failure Voxtype pastes the raw transcript.
       output.post_process = {
         command = "${lib.getExe pkgs.curl} -sf --data-binary @- http://127.0.0.1:${toString ports.dictation-cleanup}/cleanup";
         timeout_ms = 10000;

@@ -1,6 +1,6 @@
 # dictation
 
-Hold Escape (F13 in the sway keymap), speak, release. Sway runs `voxtype record start` and `stop`. Voxtype sends the recording to `whisper-npu`, pipes the transcript through `dictation-cleanup`, then types the text with wtype. When cleanup fails or times out, Voxtype types the raw transcript.
+Hold Escape (F13 in the sway keymap), speak, release. Sway runs `voxtype record start` and `stop`. Voxtype sends the recording to `whisper-npu`, pipes the transcript through `dictation-cleanup`, then pastes the text with Ctrl+Shift+V (kitty maps Shift+Insert to the primary selection) and restores the clipboard. Typing it with wtype would press Enter at each newline and send a chat message early. When cleanup fails or times out, Voxtype pastes the raw transcript.
 
 ## whisper-npu
 
