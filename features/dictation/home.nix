@@ -1,6 +1,5 @@
 # Push-to-talk dictation: hold Escape, speak, release. Voxtype records and
-# types; whisper-npu transcribes and dictation-cleanup tidies the text, both on
-# the NPU. See NOTES.md.
+# pastes; whisper-npu transcribes on the NPU. See NOTES.md.
 
 {
   lib,
@@ -12,10 +11,6 @@
 let
   ports = osConfig.gs.ports;
   voxtype = lib.getExe pkgs.voxtype;
-  # Pipes a transcript through one dictation-cleanup route.
-  postProcess =
-    route:
-    "${lib.getExe pkgs.curl} -sf --data-binary @- http://127.0.0.1:${toString ports.dictation-cleanup}/${route}";
   python = pkgs.python3.withPackages (packages: [ packages.openvino-genai ]);
 
   # An OpenVINO model from Hugging Face, pinned per file to one revision.
@@ -59,63 +54,10 @@ let
       "vocab.json" = "sha256-Z4jICwgumw0TkxR9Oj5iuhkoWsDIKs6OXvAPN+rViXE=";
     };
   };
-  cleanupModel = hfModel {
-    repo = "OpenVINO/Qwen3-8B-int4-cw-ov";
-    revision = "27ae5b116eb7e6df79bac2ca7b7c0c9f63f79cb7";
-    files = {
-      "added_tokens.json" = "sha256-wChLWC4UmH+9PVossr0TkIQ3HtmsuuSIgpockAgzxoA=";
-      "chat_template.jinja" = "sha256-pV7hsWYBKLcJhyPgq82SyqB4gGEFHGLVHL6H2c8ZdNg=";
-      "config.json" = "sha256-6nRM3UBWfaJjWiefz5XVQsJ1mk5Hp7a3n9UtHxFZT4M=";
-      "generation_config.json" = "sha256-ZNht8hc5AcWDiZdL3iH30quet9efNaM3dTMp05zyZcA=";
-      "merges.txt" = "sha256-iDHk8aBERxNA98CoPXvXEwaluGfpX9hw900MUwipBNU=";
-      "openvino_config.json" = "sha256-8IMiP45aiVElQTdMdiKvFjqv8HsRJWOIzLUoB3mdzJ8=";
-      "openvino_detokenizer.bin" = "sha256-1zCT9yyA68r/t2oZJycXDs08agbE31LfDnaz9wrZ1/c=";
-      "openvino_detokenizer.xml" = "sha256-EyR9aHrWUeDSEoVxmJbyTcrCBuElmGOtbu5JPcUhfpA=";
-      "openvino_model.bin" = "sha256-Niu4Y3BZUBjs+ARD3kOMaZ9/dZgIDL3nWxt9IeXkxSI=";
-      "openvino_model.xml" = "sha256-KXLOj1ZimOruvqb1A+DitdcuFqPTK4gxp+tD5l0d78A=";
-      "openvino_tokenizer.bin" = "sha256-Y8YT4EHi1/hPc3bWtii3LIryklm00bJ1QANfDZ7wNLM=";
-      "openvino_tokenizer.xml" = "sha256-zuNFFWhsTIxEwSdsgnknPEV8rmhJep8qW8pTHh/3KWw=";
-      "special_tokens_map.json" = "sha256-doYudlJmuFqpRZdn4zy68Tlw8yeg6I0cZYRsLd06Hs0=";
-      "tokenizer_config.json" = "sha256-RDv6Yp6xY4ehLtv5Knb2pvELKvO1PYe6FVCt/PRff6A=";
-      "tokenizer.json" = "sha256-rrEzB6cazY/oGGHZStVKtonfdzMYgJ7tPL55S0SS2uQ=";
-      "vocab.json" = "sha256-yhDX6fs+0YV13R4neiV5wW0QjjLydDloSvoOELFECRA=";
-    };
-  };
-
-  # tldr example pages that command mode checks a drafted command against.
-  tldrPages = pkgs.fetchzip {
-    url = "https://github.com/tldr-pages/tldr/releases/download/v2.3/tldr-pages.en.zip";
-    hash = "sha256-kwjItyBMim0YAu8sruZhyiuuVDFYzK2FmmrlVrKsES4=";
-    stripRoot = false;
-  };
-
-  # A resident OpenVINO server on the NPU; the compiled model is cached because
-  # a cold NPU compile takes minutes.
-  npuService = name: description: environment: {
-    Install.WantedBy = [ "sway-session.target" ];
-    Service = {
-      CacheDirectory = name;
-      Environment = environment;
-      ExecStart = "${python}/bin/python ${./. + "/${name}.py"}";
-      Restart = "on-failure";
-      RestartSec = "5s";
-    };
-    Unit = {
-      After = [ "sway-session.target" ];
-      Description = description;
-      PartOf = [ "sway-session.target" ];
-    };
-  };
 in
 {
   services.voxtype = {
     enable = true;
-    # Replaces the module's PATH, which lacks the sh that runs post_process.
-    environment.PATH = lib.makeBinPath [
-      pkgs.bash
-      pkgs.coreutils
-      pkgs.which
-    ];
     settings = {
       # Sway calls `voxtype record` on the push-to-talk key.
       hotkey.enabled = false;
@@ -126,16 +68,6 @@ in
       output.restore_clipboard = true;
       # The pasted text already shows the transcript.
       output.notification.on_transcription = false;
-      # On any cleanup failure Voxtype pastes the raw transcript.
-      output.post_process = {
-        command = postProcess "cleanup";
-        timeout_ms = 10000;
-      };
-      # Ctrl+Esc: the request becomes a shell command, pasted but not run.
-      profiles.command = {
-        post_process_command = postProcess "command";
-        post_process_timeout_ms = 10000;
-      };
       whisper = {
         mode = "remote";
         remote_endpoint = "http://127.0.0.1:${toString ports.whisper-npu}";
@@ -146,33 +78,31 @@ in
   };
   systemd.user.services.voxtype.Unit = rec {
     After = Wants;
-    Wants = [
-      "dictation-cleanup.service"
-      "whisper-npu.service"
-    ];
+    Wants = [ "whisper-npu.service" ];
   };
-  systemd.user.services.dictation-cleanup =
-    npuService "dictation-cleanup" "Dictation cleanup LLM on the NPU"
-      [
-        "CLEANUP_CACHE=%C/dictation-cleanup"
-        "CLEANUP_DEVICE=NPU"
-        "CLEANUP_MODEL=${cleanupModel}"
-        "CLEANUP_PORT=${toString ports.dictation-cleanup}"
-        "CLEANUP_TLDR_PAGES=${tldrPages}"
-      ];
-  systemd.user.services.whisper-npu =
-    npuService "whisper-npu" "Whisper transcription server on the NPU"
-      [
+  # The compiled model is cached because a cold NPU compile takes minutes.
+  systemd.user.services.whisper-npu = {
+    Install.WantedBy = [ "sway-session.target" ];
+    Service = {
+      CacheDirectory = "whisper-npu";
+      Environment = [
         "WHISPER_CACHE=%C/whisper-npu"
         "WHISPER_DEVICE=NPU"
         "WHISPER_MODEL=${whisperModel}"
         "WHISPER_PORT=${toString ports.whisper-npu}"
       ];
+      ExecStart = "${python}/bin/python ${./whisper-npu.py}";
+      Restart = "on-failure";
+      RestartSec = "5s";
+    };
+    Unit = {
+      After = [ "sway-session.target" ];
+      Description = "Whisper transcription server on the NPU";
+      PartOf = [ "sway-session.target" ];
+    };
+  };
   wayland.windowManager.sway.config.keybindings = {
     "--no-repeat F13" = "exec ${voxtype} record start";
-    "--no-repeat Ctrl+F13" = "exec ${voxtype} record start --profile command";
-    # Either release stops, whichever key the user lets go of first.
     "--release F13" = "exec ${voxtype} record stop";
-    "--release Ctrl+F13" = "exec ${voxtype} record stop";
   };
 }
