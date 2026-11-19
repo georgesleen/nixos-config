@@ -8,6 +8,8 @@ Open a new kitty OS window in the focused kitty's cwd. Left Alt is the sway modi
 
 Remap left alt → Hyper_L in Mod3 so it is the sole sway modifier. Mod3 is otherwise unused; this isolates it from Win (Mod4/Super) and right alt (Mod1/Alt_R). Right alt passes through to applications as a normal Alt key. Caps → Escape is embedded here instead of xkb_options.
 
+The Escape key types F13 so that sway can bind it apart from Caps Lock, which also types Escape; the dictation feature uses F13 as push-to-talk. Shift+Escape types Caps_Lock, the only Caps Lock left. The region screenshot is on Super+Shift+S.
+
 ## Workarounds
 
 - `home.nix` refresh signals target `waybar.service`'s main process using `systemctl --user kill --kill-whom=main --signal=RTMIN+N`. Exact `pkill -x waybar` misses the wrapped `.waybar-wrapped` process; substring matching could also signal helper scripts. Brightness keys explicitly select the backlight class, matching the bar rather than enumerating unrelated LED devices.

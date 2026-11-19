@@ -87,6 +87,7 @@ in
     ./power.nix
   ]
   ++ import ../../lib/features.nix [
+    "dictation"
     "ollama"
     "vms"
   ];

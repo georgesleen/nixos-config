@@ -84,6 +84,8 @@ let
     '';
   };
   # Remap left alt → Hyper_L in Mod3 so it is the sole sway modifier.
+  # Caps Lock types Escape; the Escape key types F13 (dictation push-to-talk)
+  # and Shift+Escape types Caps_Lock.
   customKeymap = pkgs.writeText "sway-keymap.xkb" ''
     xkb_keymap {
       xkb_keycodes { include "evdev+aliases(qwerty)" };
@@ -92,6 +94,7 @@ let
       xkb_symbols  {
         include "pc+us+inet(evdev)"
         key <CAPS> { [ Escape ] };
+        key <ESC>  { [ F13, Caps_Lock ] };
         key <LALT> { [ Hyper_L, Hyper_L ] };
         modifier_map Mod3 { Hyper_L };
       };
@@ -282,6 +285,7 @@ in
               "--locked XF86MonBrightnessDown" = "exec ${brightnessScript} down";
               "--locked XF86MonBrightnessUp" = "exec ${brightnessScript} up";
               "Control+${mod}+t" = "exec kitty";
+              "Mod4+Shift+s" = "exec ${screenshotScript}/bin/screenshot region";
               "Print" = "exec ${screenshotScript}/bin/screenshot full";
             };
           menu = "${pkgs.fuzzel}/bin/fuzzel";
@@ -327,12 +331,6 @@ in
         # Fullscreen Steam games and Big Picture inhibit idle.
         for_window [class="^steam_app_"] inhibit_idle fullscreen
         for_window [class="^steam$"] inhibit_idle fullscreen
-
-        # Region screenshot on Shift + the physical Escape key only.
-        # Capslock is remapped to the Escape keysym too (see customKeymap),
-        # so bindsym can't tell them apart; bindcode targets the raw X11
-        # keycode (9 = physical Escape position) instead.
-        bindcode Shift+9 exec ${screenshotScript}/bin/screenshot region
       '';
       extraSessionCommands = ''
         export TERMINAL=kitty
