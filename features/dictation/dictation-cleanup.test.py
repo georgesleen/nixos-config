@@ -98,7 +98,50 @@ class CommandTests(unittest.TestCase):
             self.assertIsNone(cleanup.command(FakeModel("```\n```"), "x", tmp))
 
 
+class RecentDictationTests(unittest.TestCase):
+    def test_context_is_oldest_first(self):
+        recent = cleanup.RecentDictation()
+        recent.add("one", 0)
+        recent.add("two", 1)
+        self.assertEqual(recent.context(2), ["one", "two"])
+
+    def test_old_dictation_is_dropped(self):
+        recent = cleanup.RecentDictation()
+        recent.add("old", 0)
+        recent.add("new", cleanup.CONTEXT_SECONDS + 5)
+        self.assertEqual(recent.context(cleanup.CONTEXT_SECONDS + 10), ["new"])
+
+    def test_only_the_last_entries_are_kept(self):
+        recent = cleanup.RecentDictation()
+        for n in range(cleanup.CONTEXT_ENTRIES + 2):
+            recent.add(str(n), n)
+        self.assertEqual(len(recent.context(10)), cleanup.CONTEXT_ENTRIES)
+
+    def test_context_fits_the_character_limit_keeping_the_newest(self):
+        recent = cleanup.RecentDictation()
+        recent.add("a" * cleanup.CONTEXT_CHARS, 0)
+        recent.add("newest", 1)
+        self.assertEqual(recent.context(2), ["newest"])
+
+
 class CleanupTests(unittest.TestCase):
+    def test_context_reaches_the_system_prompt(self):
+        recent = cleanup.RecentDictation()
+        recent.add("The 4B parameter model is fine.", 0)
+        model = FakeModel("The 4B parameter model.")
+        cleanup.cleanup(model, "The four-plane parameter model.", recent, 1)
+        self.assertIn("The 4B parameter model is fine.", model.requests[0][0]["content"])
+
+    def test_result_is_remembered(self):
+        recent = cleanup.RecentDictation()
+        cleanup.cleanup(FakeModel("Send it Friday."), "Um, send it Friday.", recent, 0)
+        self.assertEqual(recent.context(1), ["Send it Friday."])
+
+    def test_rejected_output_remembers_the_transcript(self):
+        recent = cleanup.RecentDictation()
+        cleanup.cleanup(FakeModel(""), "Send it.", recent, 0)
+        self.assertEqual(recent.context(1), ["Send it."])
+
     def test_cleanup_uses_the_cleanup_prompt(self):
         model = FakeModel("Send it Friday.")
         self.assertEqual(cleanup.cleanup(model, "Um, send it Friday."), "Send it Friday.")
@@ -132,6 +175,20 @@ class AcceptedOutputTests(unittest.TestCase):
     def test_answer_much_longer_than_transcript_is_rejected(self):
         answer = "The post office usually closes at 5 PM on weekdays. " * 3
         self.assertIsNone(cleanup.accepted_output("When does the post office close?", answer))
+
+    def test_copied_example_is_rejected(self):
+        transcript = "Could I also run Gemma alongside the 8B?"
+        output = "Can you format the following as a list, please?\n1. Apples\n2. Pears"
+        self.assertIsNone(cleanup.accepted_output(transcript, output))
+
+    def test_dropped_content_is_rejected(self):
+        transcript = "Sorry, that was just me thinking and then you asked more questions and it came late."
+        self.assertIsNone(cleanup.accepted_output(transcript, "Sorry, that was just me thinking."))
+
+    def test_mis_hearing_fixes_are_allowed(self):
+        transcript = "Let's try the 4 billion parameter model on the end PU."
+        output = "Let's try the 4B parameter model on the NPU."
+        self.assertEqual(cleanup.accepted_output(transcript, output), output)
 
     def test_list_formatting_growth_is_allowed(self):
         transcript = "Things to buy are solder wick, flux, and resistors."

@@ -2,6 +2,8 @@
 
 import os
 import re
+import time
+from collections import deque
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -78,11 +80,17 @@ Rules:
 - Output only the command: no explanation, no code fences, no prompt sign."""
 
 MAX_GROWTH_CHARS = 80
+MIN_OWN_WORDS = 0.6
+MIN_KEPT_WORDS = 0.45
+WORD = re.compile(r"[a-z0-9]+")
 COMMAND_TOKENS = 64
 LOOP_NGRAM = 2
 LOOP_REPEATS = 3
 MAX_WORD_CHARS = 64
 PAGE_PLATFORMS = ("linux", "common")
+CONTEXT_ENTRIES = 3
+CONTEXT_CHARS = 600
+CONTEXT_SECONDS = 600
 THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
 CODE_FENCE = re.compile(r"^```[\w-]*\n?|\n?```$")
 ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -105,14 +113,27 @@ def response_budget(transcript):
     return min(len(transcript) // 2 + 32, 256)
 
 
+def word_overlap(transcript, text):
+    """Return the share of the text's words found in the transcript, and the share of the transcript's distinct words kept in the text."""
+    said = set(WORD.findall(transcript.lower()))
+    written = WORD.findall(text.lower())
+    own = sum(word in said for word in written) / max(len(written), 1)
+    kept = len(said & set(written)) / max(len(said), 1)
+    return own, kept
+
+
 def accepted_output(transcript, output):
     """Return the model output if it looks like a cleanup of the transcript, else None.
 
-    An empty output or one much longer than the transcript is rejected, so the
-    caller types the raw transcript instead.
+    An output that is empty, much longer than the transcript, mostly not the
+    speaker's words, or missing most of them is rejected, so the caller types
+    the raw transcript instead.
     """
     text = THINK_BLOCK.sub("", output).strip()
     if not text or len(text) > len(transcript) + MAX_GROWTH_CHARS:
+        return None
+    own, kept = word_overlap(transcript, text)
+    if own < MIN_OWN_WORDS or kept < MIN_KEPT_WORDS:
         return None
     return text
 
@@ -161,10 +182,50 @@ def reference_page(pages_dir, command):
     return None
 
 
-def cleanup(generate, transcript):
-    """Return a cleaned transcript, or None if the model output is rejected."""
-    history = chat_history(CLEANUP_SYSTEM, CLEANUP_EXAMPLES, transcript)
-    return accepted_output(transcript, generate(history, response_budget(transcript)))
+class RecentDictation:
+    """The last few dictations, kept in memory as context for the next cleanup."""
+
+    def __init__(self):
+        self.entries = deque(maxlen=CONTEXT_ENTRIES)
+
+    def add(self, text, now):
+        """Remember a dictation made at a time in seconds."""
+        self.entries.append((now, text))
+
+    def context(self, now):
+        """Return the dictations from the last CONTEXT_SECONDS, oldest first, within CONTEXT_CHARS."""
+        recent = [text for made, text in self.entries if now - made <= CONTEXT_SECONDS]
+        kept = []
+        for text in reversed(recent):
+            if sum(map(len, kept)) + len(text) > CONTEXT_CHARS:
+                break
+            kept.insert(0, text)
+        return kept
+
+
+def cleanup_system(context):
+    """Return the cleanup system prompt with earlier dictations appended as context."""
+    if not context:
+        return CLEANUP_SYSTEM
+    earlier = "\n".join(f"- {text}" for text in context)
+    return (
+        f"{CLEANUP_SYSTEM}\n\nThe speaker said this shortly before. Use it only to recognize "
+        f"mis-heard terms; never repeat it:\n{earlier}"
+    )
+
+
+def cleanup(generate, transcript, recent=None, now=None):
+    """Return a cleaned transcript, or None if the model output is rejected.
+
+    With a RecentDictation, earlier dictations inform the cleanup and the result
+    is remembered; ``now`` is the time in seconds.
+    """
+    context = recent.context(now) if recent else []
+    history = chat_history(cleanup_system(context), CLEANUP_EXAMPLES, transcript)
+    text = accepted_output(transcript, generate(history, response_budget(transcript)))
+    if recent is not None:
+        recent.add(text or transcript, now)
+    return text
 
 
 def command(generate, transcript, pages_dir):
@@ -207,8 +268,11 @@ def serve(model_dir, device, cache_dir, port, max_prompt_len, pages_dir):
         config.max_new_tokens = max_new_tokens
         return str(pipeline.generate(prompt, config))
 
+    recent = RecentDictation()
     routes = {
-        "/cleanup": cleanup,
+        "/cleanup": lambda generate, transcript: cleanup(
+            generate, transcript, recent, time.monotonic()
+        ),
         "/command": lambda generate, transcript: command(generate, transcript, pages_dir),
     }
 
@@ -250,6 +314,6 @@ if __name__ == "__main__":
         os.environ.get("CLEANUP_DEVICE", "NPU"),
         os.environ["CLEANUP_CACHE"],
         int(os.environ["CLEANUP_PORT"]),
-        int(os.environ.get("CLEANUP_MAX_PROMPT_LEN", "768")),
+        int(os.environ.get("CLEANUP_MAX_PROMPT_LEN", "1024")),
         os.environ["CLEANUP_TLDR_PAGES"],
     )
