@@ -2,6 +2,8 @@
 
 Hold Escape (F13 in the sway keymap), speak, release. Sway runs `voxtype record start` and `stop`. Voxtype sends the recording to `whisper-npu`, pipes the transcript through `dictation-cleanup`, then pastes the text with Ctrl+Shift+V (kitty maps Shift+Insert to the primary selection) and restores the clipboard. Typing it with wtype would press Enter at each newline and send a chat message early. When cleanup fails or times out, Voxtype pastes the raw transcript.
 
+Ctrl+Escape is command mode: Voxtype's `command` profile sends the transcript to `/command`, which returns one shell command. It is pasted, never run, so the user reviews it before pressing Enter.
+
 ## whisper-npu
 
 An OpenAI-compatible `/v1/audio/transcriptions` server (`whisper-npu.py`) that runs Whisper large-v3-turbo int8 through OpenVINO GenAI on the NPU. It keeps the model loaded. The model is pinned per file to one Hugging Face revision in `home.nix`.
@@ -14,7 +16,7 @@ Device choice: on this laptop, turbo transcribes 11 s of speech in about 0.4 s o
 
 `dictation-cleanup.py` serves `POST /cleanup` (plain text in and out) with Qwen3-8B int4-cw on the NPU. A system prompt plus three worked examples makes it remove fillers, keep only self-corrected wording, fix technical terms and format spoken lists; with rules alone, small models left most fillers and jargon in place. Output much longer than the transcript is rejected (422), which catches the model answering a dictated question.
 
-Only symmetric channel-wise ("-cw-ov") int4 builds run on the NPU; asymmetric Qwen3 builds fail to compile or emit garbage. `MAX_PROMPT_LEN` is 512, which holds the prompt plus a 60 s recording; a longer prompt fails in the pipeline and returns 500. A sentence takes about 1.5 s; Qwen3-4B on the GPU is about twice as fast with weaker cleanup (benchmark: `notes/dictation/cleanup-llm.md`).
+Only symmetric channel-wise ("-cw-ov") int4 builds run on the NPU; asymmetric Qwen3 builds fail to compile or emit garbage. `MAX_PROMPT_LEN` is 768: the system prompt and examples take about 440 tokens and a 60 s recording about 250. A longer prompt fails in the pipeline and returns 500, and Voxtype pastes the raw transcript. A sentence takes about 1.5 s; Qwen3-4B on the GPU is about twice as fast with weaker cleanup (benchmark: `notes/dictation/cleanup-llm.md`).
 
 ## Workarounds
 

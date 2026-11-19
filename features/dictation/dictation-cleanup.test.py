@@ -9,13 +9,22 @@ spec.loader.exec_module(cleanup)
 
 class ChatHistoryTests(unittest.TestCase):
     def test_transcript_is_the_last_user_message(self):
-        history = cleanup.chat_history("Um, hello there.")
-        self.assertEqual(history[0]["role"], "system")
-        self.assertEqual(history[-1], {"role": "user", "content": "Um, hello there."})
+        for mode in cleanup.MODES.values():
+            history = cleanup.chat_history(mode, "Um, hello there.")
+            self.assertEqual(history[0], {"role": "system", "content": mode.system})
+            self.assertEqual(history[-1], {"role": "user", "content": "Um, hello there."})
 
     def test_examples_alternate_user_and_assistant(self):
-        roles = [message["role"] for message in cleanup.chat_history("x")[1:-1]]
-        self.assertEqual(roles, ["user", "assistant"] * len(cleanup.EXAMPLES))
+        for mode in cleanup.MODES.values():
+            roles = [message["role"] for message in cleanup.chat_history(mode, "x")[1:-1]]
+            self.assertEqual(roles, ["user", "assistant"] * len(mode.examples))
+
+
+class RouteTests(unittest.TestCase):
+    def test_cleanup_and_command_routes(self):
+        self.assertEqual(set(cleanup.MODES), {"/cleanup", "/command"})
+        self.assertIs(cleanup.MODES["/cleanup"].accept, cleanup.accepted_output)
+        self.assertIs(cleanup.MODES["/command"].accept, cleanup.accepted_command)
 
 
 class ResponseBudgetTests(unittest.TestCase):
@@ -50,6 +59,35 @@ class AcceptedOutputTests(unittest.TestCase):
         transcript = "Things to buy are solder wick, flux, and resistors."
         output = "Things to buy:\n- solder wick\n- flux\n- resistors"
         self.assertEqual(cleanup.accepted_output(transcript, output), output)
+
+
+class AcceptedCommandTests(unittest.TestCase):
+    def test_bare_command_is_kept(self):
+        self.assertEqual(cleanup.accepted_command("x", "nmap -p- <host>\n"), "nmap -p- <host>")
+
+    def test_code_fence_is_removed(self):
+        self.assertEqual(
+            cleanup.accepted_command("x", "```bash\nnmap -p- <host>\n```"), "nmap -p- <host>"
+        )
+
+    def test_prompt_sign_and_think_block_are_removed(self):
+        self.assertEqual(
+            cleanup.accepted_command("x", "<think></think>\n$ git status"), "git status"
+        )
+
+    def test_looping_command_is_rejected(self):
+        looping = 'docker image prune --filter "dangling=true" --filter "dangling=true" --filter "dangling=true"'
+        self.assertIsNone(cleanup.accepted_command("x", looping))
+
+    def test_loop_inside_one_word_is_rejected(self):
+        self.assertIsNone(cleanup.accepted_command("x", "nmap --open" + "-ports-all" * 10))
+
+    def test_pipeline_with_some_repetition_is_kept(self):
+        command = "find . -name '*.py' | xargs grep -l foo | xargs grep -l bar"
+        self.assertEqual(cleanup.accepted_command("x", command), command)
+
+    def test_empty_command_is_rejected(self):
+        self.assertIsNone(cleanup.accepted_command("x", "```\n```"))
 
 
 if __name__ == "__main__":

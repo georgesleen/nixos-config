@@ -12,6 +12,10 @@
 let
   ports = osConfig.gs.ports;
   voxtype = lib.getExe pkgs.voxtype;
+  # Pipes a transcript through one dictation-cleanup route.
+  postProcess =
+    route:
+    "${lib.getExe pkgs.curl} -sf --data-binary @- http://127.0.0.1:${toString ports.dictation-cleanup}/${route}";
   python = pkgs.python3.withPackages (packages: [ packages.openvino-genai ]);
 
   # An OpenVINO model from Hugging Face, pinned per file to one revision.
@@ -115,8 +119,13 @@ in
       output.restore_clipboard = true;
       # On any cleanup failure Voxtype pastes the raw transcript.
       output.post_process = {
-        command = "${lib.getExe pkgs.curl} -sf --data-binary @- http://127.0.0.1:${toString ports.dictation-cleanup}/cleanup";
+        command = postProcess "cleanup";
         timeout_ms = 10000;
+      };
+      # Ctrl+Esc: the request becomes a shell command, pasted but not run.
+      profiles.command = {
+        post_process_command = postProcess "command";
+        post_process_timeout_ms = 10000;
       };
       whisper = {
         mode = "remote";
@@ -151,6 +160,9 @@ in
       ];
   wayland.windowManager.sway.config.keybindings = {
     "--no-repeat F13" = "exec ${voxtype} record start";
+    "--no-repeat Ctrl+F13" = "exec ${voxtype} record start --profile command";
+    # Either release stops, whichever key the user lets go of first.
     "--release F13" = "exec ${voxtype} record stop";
+    "--release Ctrl+F13" = "exec ${voxtype} record stop";
   };
 }
