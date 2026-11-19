@@ -171,5 +171,16 @@ class NameGroupTests(unittest.TestCase):
         self.assertFalse(photo.is_generated(Path(name)))
 
 
+class FolderDateTests(unittest.TestCase):
+    def test_month_folder_gives_its_first_day(self):
+        self.assertEqual(photo.folder_date(Path("/m/Pictures/2023-09/TQLV1651.MOV")), "2023-09-01")
+
+    def test_nearest_month_folder_wins(self):
+        self.assertEqual(photo.folder_date(Path("/m/2022-01/2023-09/a.jpg")), "2023-09-01")
+
+    def test_other_folders_give_none(self):
+        self.assertIsNone(photo.folder_date(Path("/m/SUBC 2025/2023-13/a.jpg")))
+
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])

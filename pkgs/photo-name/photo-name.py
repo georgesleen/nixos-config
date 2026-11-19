@@ -29,6 +29,7 @@ GENERATED = re.compile(
     r")(?: ?\(\d+\)| \d+|_\d)*$"  # copy suffixes: " (2)", " 2", "_1"
 )
 NAME_DATE = re.compile(r"(?<!\d)(\d{4})-?(\d{2})-?(\d{2})(?!\d)")
+FOLDER_MONTH = re.compile(r"^(\d{4})-(\d{2})$")
 EXIF_DATE = re.compile(r"^(\d{4})[:-](\d{2})[:-](\d{2})")
 DATE_TAGS = ["-DateTimeOriginal", "-CreateDate", "-DateCreated", "-MediaCreateDate", "-CreationDate"]
 MAX_SLUG_CHARS = 60
@@ -66,6 +67,18 @@ def name_date(stem):
             continue
         if 1990 <= day.year <= 2100:
             return day.isoformat()
+    return None
+
+
+def folder_date(path):
+    """Return the first day of the month that a YYYY-MM parent directory names, or None."""
+    for parent in path.parents:
+        match = FOLDER_MONTH.match(parent.name)
+        if match:
+            try:
+                return datetime.date(*map(int, match.groups()), 1).isoformat()
+            except ValueError:
+                continue
     return None
 
 
@@ -139,14 +152,14 @@ def media_files(roots):
 
 
 def taken_date(path):
-    """Return the date a file was taken: from its metadata, else its name, else its modification time."""
+    """Return the date a file was taken: from its metadata, its name, a YYYY-MM folder, or its modification time."""
     result = subprocess.run(
         ["exiftool", "-api", "QuickTimeUTC", "-s3", *DATE_TAGS, str(path)],
         capture_output=True,
         text=True,
         check=False,
     )
-    date = exif_date(result.stdout.splitlines()) or name_date(path.stem)
+    date = exif_date(result.stdout.splitlines()) or name_date(path.stem) or folder_date(path.absolute())
     if date:
         return date
     return datetime.date.fromtimestamp(path.stat().st_mtime).isoformat()
