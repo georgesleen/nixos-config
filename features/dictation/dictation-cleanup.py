@@ -46,6 +46,8 @@ Rules:
 - When the request leaves out a value the command needs, write a placeholder such as <host>.
 - Add sudo only when the task needs root. Never add force flags the speaker did not ask for.
 - A spoken "dot" in a name is ".". Logs of a service come from journalctl.
+- A spoken identifier has lost its spelling: search for it case-insensitively with ".?" between its words.
+- Search the current directory recursively unless the speaker names another place.
 - Ignore filler words and keep only self-corrected details."""
 
 COMMAND_EXAMPLES = [
@@ -59,6 +61,8 @@ COMMAND_EXAMPLES = [
     ("Show the last twenty lines of the voxtype logs.", "journalctl --user -u voxtype -n 20"),
     ("Compress notes dot txt with gzip.", "gzip notes.txt"),
     ("Remove all the stopped containers.", "docker container prune"),
+    ("Grep for retry count.", "grep -rniE 'retry.?count' ."),
+    ("Find where the cache dir variable is used in the Python files.", "grep -rniE 'cache.?dir' --include='*.py' ."),
 ]
 
 REFERENCE_SYSTEM = """You correct a shell command for bash on NixOS Linux using a reference page of real examples.
