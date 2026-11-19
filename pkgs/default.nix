@@ -15,7 +15,9 @@
     difit = final.callPackage ./difit.nix { };
     md-photo-import = final.callPackage ./md-photo-import.nix { };
     md-photo-pick = final.callPackage ./md-photo-pick.nix { };
+    photo-name = final.callPackage ./photo-name { };
     plannotator = final.callPackage ./plannotator.nix { };
     plannotator-pane = final.callPackage ./plannotator-pane.nix { };
+    taildrop-receive = final.callPackage ./taildrop-receive.nix { };
   })
 ]

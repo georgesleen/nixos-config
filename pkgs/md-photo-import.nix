@@ -114,6 +114,10 @@ writeShellApplication {
     else
       alt="$source_stem"
     fi
+    # photo-name already put the date in the stem; keep only the description.
+    if [[ $alt =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_(.+)$ ]]; then
+      alt=''${BASH_REMATCH[1]//_/ }
+    fi
 
     # Name to filename: runs of anything unsafe collapse to one underscore.
     slug=$(printf '%s' "$alt" | tr -cs '[:alnum:]' '_' | sed 's/^_//; s/_$//' | cut -c1-48)

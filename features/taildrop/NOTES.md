@@ -2,7 +2,7 @@
 
 ## Overview
 
-Taildrop receive: files sent from the phone land in ~/Media/Taildrop.
+Taildrop receive: files sent from the phone land in ~/Media/Taildrop. `taildrop-receive` fetches them into a private staging directory, `photo-name` renames photos and videos to `YYYY-MM-DD_description.ext` (see `features/photos/NOTES.md`), and everything moves into the inbox complete. A file whose description fails keeps its own name. The `taildrop-inbox` service runs it with `--loop`, and `md-photo-pick` runs it once before listing.
 
 Taildrop rides the tailnet, so it works from any network (DERP relays when there is no direct path) and needs nothing on the LAN. The iOS share sheet sends; this end takes the files out of tailscaled's inbox and writes them to a real directory.
 

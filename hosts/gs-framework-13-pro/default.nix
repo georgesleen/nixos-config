@@ -89,6 +89,7 @@ in
   ++ import ../../lib/features.nix [
     "dictation"
     "ollama"
+    "photos"
     "vms"
   ];
   # Networking

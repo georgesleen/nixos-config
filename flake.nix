@@ -99,6 +99,7 @@
             ./features
             ./hosts
             ./lib
+            ./pkgs
             ./tools
             inputs.nixos-pi4
           ];

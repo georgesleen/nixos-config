@@ -21,18 +21,10 @@ in
   services.tailscale.extraSetFlags = [ "--operator=${user}" ];
   systemd.user.services.taildrop-inbox = {
     after = [ "network-online.target" ];
-    description = "Move Taildrop files into ~/${inbox}";
+    description = "Receive Taildrop files into ~/${inbox}, named by content";
     serviceConfig = {
-      ExecStart = lib.concatStringsSep " " [
-        "${pkgs.tailscale}/bin/tailscale"
-        "file"
-        "get"
-        "--loop"
-        # rename, not the `skip` default: a second IMG_1234.HEIC from the phone
-        # would otherwise stay in the inbox and log an error on every poll.
-        "--conflict=rename"
-        "%h/${inbox}"
-      ];
+      # Each received photo or video is renamed YYYY-MM-DD_description.ext.
+      ExecStart = "${lib.getExe pkgs.taildrop-receive} --loop %h/${inbox}";
       ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p %h/${inbox}";
       # tailscaled may not be up yet at login, and the local API refuses
       # connections until it is; restart rather than fail the unit.

@@ -3,7 +3,7 @@
 {
   coreutils,
   lib,
-  tailscale,
+  taildrop-receive,
   writeShellApplication,
 }:
 
@@ -16,7 +16,7 @@ writeShellApplication {
   name = "md-photo-pick";
   runtimeInputs = [
     coreutils
-    tailscale
+    taildrop-receive
   ];
   text = ''
     usage() {
@@ -47,9 +47,7 @@ writeShellApplication {
     # Drain the Taildrop inbox. Never fatal: tailscaled may be down, or this
     # machine may have no tailnet at all, and neither stops a local import.
     mkdir -p "$inbox"
-    if command -v tailscale >/dev/null 2>&1; then
-      tailscale file get --conflict=rename "$inbox" >/dev/null 2>&1 || true
-    fi
+    taildrop-receive "$inbox" >/dev/null 2>&1 || true
 
     # --next: no explorer, just the oldest image in the inbox. Oldest, not
     # newest, so photos shared in the order they were taken import in that
