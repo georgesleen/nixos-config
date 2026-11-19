@@ -139,7 +139,10 @@ def media_files(roots):
 def taken_date(path):
     """Return the date a file was taken: from its metadata, else its name, else its modification time."""
     result = subprocess.run(
-        ["exiftool", "-s3", *DATE_TAGS, str(path)], capture_output=True, text=True, check=False
+        ["exiftool", "-api", "QuickTimeUTC", "-s3", *DATE_TAGS, str(path)],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     date = exif_date(result.stdout.splitlines()) or name_date(path.stem)
     if date:
@@ -157,7 +160,7 @@ def preview_jpeg(path, out):
         ]
         if subprocess.run(command, check=False).returncode == 0 and out.exists():
             return
-        command[5:7] = []
+        command[4:6] = []
         subprocess.run(command, check=True)
     else:
         subprocess.run(
@@ -221,7 +224,7 @@ def name_group(files, into, host, model, dry_run):
 
 
 def main(argv):
-    """Rename the unnamed media under the given paths; return the exit status."""
+    """Rename the media with generated names under the given paths; return the exit status."""
     parser = argparse.ArgumentParser(prog="photo-name", description=__doc__)
     parser.add_argument("paths", nargs="+", help="files or directories to name")
     parser.add_argument("--into", help="move named files to this directory")
