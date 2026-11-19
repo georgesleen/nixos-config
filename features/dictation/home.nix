@@ -124,6 +124,8 @@ in
       output.mode = "paste";
       output.paste_keys = "ctrl+shift+v";
       output.restore_clipboard = true;
+      # The pasted text already shows the transcript.
+      output.notification.on_transcription = false;
       # On any cleanup failure Voxtype pastes the raw transcript.
       output.post_process = {
         command = postProcess "cleanup";
