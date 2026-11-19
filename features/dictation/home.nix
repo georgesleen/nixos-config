@@ -99,6 +99,12 @@ in
 {
   services.voxtype = {
     enable = true;
+    # Replaces the module's PATH, which lacks the sh that runs post_process.
+    environment.PATH = lib.makeBinPath [
+      pkgs.bash
+      pkgs.coreutils
+      pkgs.which
+    ];
     settings = {
       # Sway calls `voxtype record` on the push-to-talk key.
       hotkey.enabled = false;
