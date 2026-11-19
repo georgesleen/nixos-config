@@ -85,7 +85,8 @@ let
   };
   # Remap left alt → Hyper_L in Mod3 so it is the sole sway modifier.
   # Caps Lock types Escape; the Escape key types F13 (dictation push-to-talk)
-  # and Shift+Escape types Caps_Lock.
+  # and Shift+Escape types Caps_Lock. The Escape key's actions are explicit
+  # because pc's `modifier_map Lock` would otherwise make plain Escape set Lock.
   customKeymap = pkgs.writeText "sway-keymap.xkb" ''
     xkb_keymap {
       xkb_keycodes { include "evdev+aliases(qwerty)" };
@@ -94,7 +95,11 @@ let
       xkb_symbols  {
         include "pc+us+inet(evdev)"
         key <CAPS> { [ Escape ] };
-        key <ESC>  { [ F13, Caps_Lock ] };
+        key <ESC> {
+          type = "TWO_LEVEL",
+          symbols[Group1] = [ F13, Caps_Lock ],
+          actions[Group1] = [ NoAction(), LockMods(modifiers = Lock) ]
+        };
         key <LALT> { [ Hyper_L, Hyper_L ] };
         modifier_map Mod3 { Hyper_L };
       };
