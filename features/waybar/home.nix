@@ -467,16 +467,17 @@ let
     ${tooltipJson} "<span color='$color'>󰘚 $label</span>" "$tooltip"
   '';
 
-  # swaysome group shown on this bar's output (see sway-group.sh), redrawn on
-  # every sway workspace event and on the tick the group rename binding sends.
-  swayGroup = pkgs.writeShellScript "sway-group" ''
+  # Workspace strip for this bar's output (see workspace-strip.sh), redrawn on
+  # every sway workspace event and on the tick the rename bindings send.
+  workspaceStrip = pkgs.writeShellScript "workspace-strip" ''
     export JQ="${pkgs.jq}/bin/jq"
-    ${builtins.readFile ./sway-group.sh}
+    ${builtins.readFile ./workspace-strip.sh}
   '';
-  groupBlock = pkgs.writeShellScript "waybar-group" ''
-    export OUTPUT="''${WAYBAR_OUTPUT_NAME-}"
-    export GROUP_NAMES="''${XDG_STATE_HOME:-$HOME/.local/state}/sway-groups/names"
-    show() { ${pkgs.sway}/bin/swaymsg -t get_workspaces | ${swayGroup}; }
+  workspacesBlock = pkgs.writeShellScript "waybar-workspaces" ''
+    state="''${XDG_STATE_HOME:-$HOME/.local/state}/sway-groups"
+    export OUTPUT="''${WAYBAR_OUTPUT_NAME-}" GROUP_NAMES="$state/names" WS_LABELS="$state/workspaces"
+    export FG="${c.fg}" MUTED="${c.muted}" ACCENT="${c.accent}" URGENT="${c.urgent}"
+    show() { ${pkgs.sway}/bin/swaymsg -t get_workspaces | ${workspaceStrip}; }
     show
     ${pkgs.sway}/bin/swaymsg -r -t subscribe -m '["workspace","tick"]' | while read -r _; do show; done
   '';
@@ -563,12 +564,6 @@ in
             return-type = "json";
             signal = 9;
           };
-          "custom/group" = {
-            exec = "${groupBlock}";
-            return-type = "json";
-            # The subscription ends when sway restarts; Waybar then reruns it.
-            restart-interval = 5;
-          };
           clock = {
             format = "{:${lib.removePrefix "+" statusStyle.clockFormat}}";
             tooltip-format = "<tt>{calendar}</tt>";
@@ -598,6 +593,14 @@ in
             interval = 10;
             return-type = "json";
           };
+          "custom/workspaces" = {
+            exec = "${workspacesBlock}";
+            on-scroll-down = "${pkgs.sway}/bin/swaymsg workspace next_on_output";
+            on-scroll-up = "${pkgs.sway}/bin/swaymsg workspace prev_on_output";
+            return-type = "json";
+            # The subscription ends when sway restarts; Waybar then reruns it.
+            restart-interval = 5;
+          };
           "custom/power" = {
             exec = "${powerBlock}";
             interval = 30;
@@ -607,8 +610,7 @@ in
           layer = "top";
           modules-center = [ ];
           modules-left = [
-            "custom/group"
-            "sway/workspaces"
+            "custom/workspaces"
             "sway/mode"
           ];
           modules-right = [
@@ -650,10 +652,6 @@ in
           };
           spacing = statusStyle.spacing;
           "sway/mode".format = "<span style=\"italic\">{}</span>";
-          # sway-names (features/sway) names workspace 21 `21:2·1 [label]`, and
-          # `{name}` drops the `21:` prefix. A workspace the listener has not
-          # reached yet shows its bare number.
-          "sway/workspaces".format = "{name}";
           tray = {
             icon-size = 16;
             spacing = 8;
@@ -687,21 +685,6 @@ in
         background: ${hexToRgba c.bg c.bgAlpha};
         color: ${c.fg};
       }
-      /* Workspaces: flat with a lavender focus underline. */
-      #workspaces { margin-left: 4px; }
-      #workspaces button {
-        padding: 0 8px;
-        color: ${c.muted};
-        background: transparent;
-        border-bottom: 2px solid transparent;
-      }
-      #workspaces button.focused {
-        color: ${c.fg};
-        border-bottom: 2px solid ${c.accent};
-      }
-      #workspaces button.urgent {
-        color: ${c.urgent};
-      }
       /* Each status block is a pill, so adjacent colours never blend. */
       #network,
       #custom-brightness,
@@ -712,7 +695,7 @@ in
       #custom-disk,
       #custom-battery,
       #custom-power,
-      #custom-group,
+      #custom-workspaces,
       #power-profiles-daemon,
       #clock {
         margin: ${toString statusStyle.marginVertical}px ${toString statusStyle.marginHorizontal}px;
@@ -728,7 +711,7 @@ in
       #power-profiles-daemon { color: ${c.power}; }
       #power-profiles-daemon.performance { color: ${c.batLow}; }
       #clock { color: ${c.fg}; }
-      #custom-group { color: ${c.accent}; margin-left: 4px; }
+      #custom-workspaces { margin-left: 4px; }
     '';
     systemd.enable = true;
   };
