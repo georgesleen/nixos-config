@@ -5,3 +5,7 @@
 The Taildrop service names every received file this way (see `features/taildrop/NOTES.md`). Without Ollama, received files keep their own names.
 
 `rclip` searches photos by content with CLIP on the CPU: `cd ~/Media && rclip -p "oscilloscope ringing edge"`. The first search in a directory indexes it; later searches index only new files. `-p` previews the results in kitty.
+
+## Workarounds
+
+- `pkgs/photo-name/photo-name.py` `UNLOAD_EVERY`: photo-name unloads the model every 100 files. Ollama 0.40 (llama.cpp, Vulkan) with Gemma 4 keeps host memory for each distinct image until the model unloads, so a bulk run of about 1,000 photos fills 32 GB of RAM. Same leak as llama.cpp [#21497](https://github.com/ggml-org/llama.cpp/issues/21497). Remove the unload when an Ollama update frees image memory per request.

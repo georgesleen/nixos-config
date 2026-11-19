@@ -133,5 +133,20 @@ class MediaFilesTests(unittest.TestCase):
             self.assertEqual(names, ["a.jpeg", "sub/b.mov"])
 
 
+class UnloadTests(unittest.TestCase):
+    def test_model_unloads_once_per_unload_every_groups(self):
+        unloads = []
+        saved = photo.name_group, photo.unload
+        photo.name_group = lambda files, *rest: []
+        photo.unload = lambda host, model: unloads.append(model)
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                touch(tmp, *(f"IMG_{n:04}.jpeg" for n in range(2 * photo.UNLOAD_EVERY + 1)))
+                photo.main([tmp])
+        finally:
+            photo.name_group, photo.unload = saved
+        self.assertEqual(len(unloads), 2)
+
+
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])

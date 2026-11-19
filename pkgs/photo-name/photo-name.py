@@ -33,6 +33,8 @@ EXIF_DATE = re.compile(r"^(\d{4})[:-](\d{2})[:-](\d{2})")
 DATE_TAGS = ["-DateTimeOriginal", "-CreateDate", "-DateCreated", "-MediaCreateDate", "-CreationDate"]
 MAX_SLUG_CHARS = 60
 PREVIEW_PIXELS = 768
+# Ollama 0.40 with Gemma 4 keeps host memory for each distinct image until the model unloads.
+UNLOAD_EVERY = 100
 PROMPT = (
     "Name this photo for a file name. Reply with 2 to 6 lowercase words that say what it shows, "
     "most specific first: name readable part numbers, boards, tools or places. "
@@ -191,6 +193,14 @@ def describe(jpeg, host, model):
         return json.loads(json.load(response)["response"])["description"]
 
 
+def unload(host, model):
+    """Ask Ollama to unload a model now."""
+    body = json.dumps({"model": model, "keep_alive": 0}).encode()
+    request = urllib.request.Request(f"{host}/api/generate", body, {"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=60):
+        pass
+
+
 def name_group(files, into, host, model, dry_run):
     """Rename one group of files to a shared dated description; return the (old, new) pairs.
 
@@ -235,7 +245,12 @@ def main(argv):
         host = f"http://{host}"
     model = os.environ.get("PHOTO_NAME_MODEL", "gemma4:26b-a4b-it-qat")
     failed = 0
-    for files in groups(media_files(args.paths)):
+    for count, files in enumerate(groups(media_files(args.paths)), 1):
+        if count % UNLOAD_EVERY == 0:
+            try:
+                unload(host, model)
+            except OSError as err:
+                print(f"photo-name: unload {model}: {err}", file=sys.stderr)
         try:
             for old, new in name_group(files, args.into, host, model, args.dry_run):
                 print(f"{old} -> {new}", flush=True)
