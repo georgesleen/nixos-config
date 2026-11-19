@@ -430,6 +430,43 @@ let
     ${tooltipJson} "<span color='$color'>󰾲 $label</span>" "$tooltip"
   '';
 
+  # NPU busy from the driver's busy-time counter; gpu-busy.sh takes the idle
+  # time, which is wall time minus busy time.
+  npuBlock = pkgs.writeShellScript "waybar-npu" ''
+    device=/sys/class/accel/accel0/device
+    [ -r "$device/npu_busy_time_us" ] || exit 0
+    STATE="''${XDG_RUNTIME_DIR:-/tmp}/waybar-npu-state-''${1:-full}"
+    read -r busy_us < "$device/npu_busy_time_us"
+    now=''${EPOCHREALTIME//[!0-9]/}
+    idle=$(( now - busy_us ))
+    busy=0
+    if [ -f "$STATE" ]; then
+      read -r prev_time prev_idle < "$STATE" 2>/dev/null || true
+      busy=$(${gpuBusy} "''${prev_time:-}" "''${prev_idle:-}" "$now" "$idle")
+    fi
+    printf '%s %s\n' "$now" "$idle" > "$STATE"
+    freq=0 max=0 memory=0 status=unknown
+    read -r freq < "$device/npu_current_frequency_mhz" 2>/dev/null || true
+    read -r max < "$device/npu_max_frequency_mhz" 2>/dev/null || true
+    read -r memory < "$device/npu_memory_utilization" 2>/dev/null || true
+    read -r status < "$device/power/runtime_status" 2>/dev/null || true
+
+    if [ "$busy" -ge 80 ]; then color="${c.loadHigh}"
+    elif [ "$busy" -ge 50 ]; then color="${c.load}"
+    else color="${c.gpu}"
+    fi
+
+    label="$busy%"
+    tooltip="NPU busy: $busy%"
+    tooltip+=$'\n'"NPU frequency: $(${fmtFreq} "$freq") of $(${fmtFreq} "$max")"
+    tooltip+=$'\n'"NPU memory: $(${fmtBytes} "$memory")"
+    tooltip+=$'\n'"NPU runtime power: $status"
+    if [ "''${1:-}" != compact ] && [ "$freq" -gt 0 ] 2>/dev/null; then
+      label="$label @ $(${fmtFreq} "$freq")"
+    fi
+    ${tooltipJson} "<span color='$color'>󰘚 $label</span>" "$tooltip"
+  '';
+
   # swaysome group shown on this bar's output (see sway-group.sh), redrawn on
   # every sway workspace event and on the tick the group rename binding sends.
   swayGroup = pkgs.writeShellScript "sway-group" ''
@@ -551,6 +588,11 @@ in
             interval = 10;
             return-type = "json";
           };
+          "custom/npu" = {
+            exec = "${npuBlock}";
+            interval = 10;
+            return-type = "json";
+          };
           "custom/memory" = {
             exec = "${memoryBlock}";
             interval = 10;
@@ -575,6 +617,7 @@ in
             "custom/audio"
             "custom/cpu"
             "custom/gpu"
+            "custom/npu"
             "custom/memory"
             "custom/disk"
             "custom/battery"
@@ -625,6 +668,9 @@ in
           };
           "custom/gpu" = bar."custom/gpu" // {
             exec = "${gpuBlock} compact";
+          };
+          "custom/npu" = bar."custom/npu" // {
+            exec = "${npuBlock} compact";
           };
           network = bar.network // {
             format-wifi = "󰤨 {essid}";

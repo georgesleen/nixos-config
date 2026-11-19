@@ -2,7 +2,7 @@
 
 ## Overview (home.nix)
 
-Status bar. Native waybar modules cover network and the SNI tray (swaybar rendered tray icons as blobs). Audio uses wpctl for device tooltips. Blocks with deliberate custom logic stay shell scripts: battery counts down to the hibernate target not 0% (see battery-thresholds.nix), gpu reads Intel RC6, cpu shows freq+temp, memory uses binary GiB, disk aggregates all real filesystems, brightness via brightnessctl (waybar's native backlight module renders nothing here). Native modules also cover the power profile (tlp-pd's power-profiles-daemon D-Bus API); clicking the pill cycles profiles. Palette and compact geometry are shared with the lock-screen status bar.
+Status bar. Native waybar modules cover network and the SNI tray (swaybar rendered tray icons as blobs). Audio uses wpctl for device tooltips. Blocks with deliberate custom logic stay shell scripts: battery counts down to the hibernate target not 0% (see battery-thresholds.nix), gpu reads Intel RC6, npu reads the intel_vpu busy-time counter (through gpu-busy.sh, as idle = wall time minus busy time; hidden without an NPU), cpu shows freq+temp, memory uses binary GiB, disk aggregates all real filesystems, brightness via brightnessctl (waybar's native backlight module renders nothing here). Native modules also cover the power profile (tlp-pd's power-profiles-daemon D-Bus API); clicking the pill cycles profiles. Palette and compact geometry are shared with the lock-screen status bar.
 
 
 ## Overview (waybar-themes.nix)
