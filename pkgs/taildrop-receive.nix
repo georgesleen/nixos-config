@@ -34,28 +34,48 @@ writeShellApplication {
     inbox="$1"
     mkdir -p "$inbox"
 
-    # Files land in a private staging directory first, so the inbox only ever
-    # holds complete, named files and concurrent callers never share one.
+    # tailscale writes into a private staging directory, so the inbox never
+    # holds a partial file and concurrent callers never share one.
     cache="''${XDG_CACHE_HOME:-$HOME/.cache}"
     mkdir -p "$cache"
     staging=$(mktemp -d "$cache/taildrop-receive.XXXXXX")
     trap 'rm -rf -- "$staging"' EXIT
 
+    # Whether the inbox already holds a file with this stem, any extension.
+    taken() {
+      local f
+      for f in "$inbox/$1" "$inbox/$1".*; do
+        [ -e "$f" ] && return 0
+      done
+      return 1
+    }
+
     receive() {
-      # photo-name moves media into the inbox, under their own names when the
-      # description fails; anything else moves here without clobbering.
-      photo-name --into "$inbox" "$staging" || true
+      # Move every file into the inbox under its own name first, so it is
+      # usable at once, then let photo-name rename media in place. Files that
+      # share a stem (a Live Photo's image and video) keep one shared stem.
+      local -A chosen=()
+      local moved=() file base stem ext candidate n
       for file in "$staging"/*; do
         [ -e "$file" ] || continue
         base=$(basename -- "$file")
-        target="$inbox/$base"
-        n=2
-        while [ -e "$target" ]; do
-          target="$inbox/''${base%.*}_$n.''${base##*.}"
-          n=$((n + 1))
-        done
-        mv -- "$file" "$target"
+        stem=$base ext=""
+        if [[ $base == ?*.* ]]; then
+          stem=''${base%.*} ext=.''${base##*.}
+        fi
+        if [ -z "''${chosen[$stem]+x}" ]; then
+          candidate=$stem n=2
+          while taken "$candidate"; do
+            candidate=''${stem}_$n
+            n=$((n + 1))
+          done
+          chosen[$stem]=$candidate
+        fi
+        mv -- "$file" "$inbox/''${chosen[$stem]}$ext"
+        moved+=("$inbox/''${chosen[$stem]}$ext")
       done
+      [ ''${#moved[@]} -gt 0 ] || return 0
+      photo-name "''${moved[@]}" || true
     }
 
     if [ "$loop" -eq 0 ]; then

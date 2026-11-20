@@ -23,7 +23,8 @@ in
     after = [ "network-online.target" ];
     description = "Receive Taildrop files into ~/${inbox}, named by content";
     serviceConfig = {
-      # Each received photo or video is renamed YYYY-MM-DD_description.ext.
+      # Each received file appears at once; photos and videos are then renamed
+      # YYYY-MM-DD_description.ext in place.
       ExecStart = "${lib.getExe pkgs.taildrop-receive} --loop %h/${inbox}";
       ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p %h/${inbox}";
       # tailscaled may not be up yet at login, and the local API refuses
