@@ -2,8 +2,9 @@
 # Waybar workspace strip for one output, reading `swaymsg -t get_workspaces`
 # JSON on stdin and printing one Waybar JSON line.
 #
-# The group of the visible workspace is expanded to its slots; every other
-# group on the output collapses to its number. Group N is workspaces N0-N9.
+# The group of the visible workspace is expanded to its slots in brackets;
+# every other group on the output collapses to its number. Group N is
+# workspaces N0-N9.
 # Workspaces below 10 (the wl-mirror workspace and any from before groups)
 # stand alone. An output with no visible workspace prints empty text, which
 # hides the module.
@@ -46,7 +47,8 @@ labels=""
             ($grouped[] | sort_by(.num) | (.[0] | group) as $g
               | {key: ($g * 10), text: (
                   if $g == $cur then
-                    span($accent; " weight=\"bold\""; gname($g)) + " " + (map(slot) | join("  "))
+                    span($accent; " weight=\"bold\""; gname($g)) + " " + span($muted; ""; "[")
+                      + (map(slot) | join("  ")) + span($muted; ""; "]")
                   else span(if any(.urgent) then $urgent else $muted end; ""; gname($g)) end)}) ]
           | sort_by(.key) | map(.text) | join("   ")),
         tooltip: (

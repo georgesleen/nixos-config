@@ -29,29 +29,29 @@ hd() { printf '<span color="a" weight="bold">%s</span>' "$1"; }
 docked="[$(ws 11 11 eDP-1 false),$(ws 21 21 DP-4 false),$(ws 22 22 DP-4 true true),$(ws 23 23 DP-4 false),$(ws 31 31 DP-4 false),$(ws 12 12 eDP-1 true)]"
 
 check_eq "visible group expands, others collapse, in number order" \
-  "$(hd 2) $(m 1)  $(cur 2)  $(m 3)   $(m 3)" "$(text DP-4 "$docked")"
+  "$(hd 2) $(m [)$(m 1)  $(cur 2)  $(m 3)$(m ])   $(m 3)" "$(text DP-4 "$docked")"
 check_eq "visible slot on an unfocused output has no underline" \
-  "$(hd 1) $(m 1)  $(f 2)" "$(text eDP-1 "$docked")"
+  "$(hd 1) $(m [)$(m 1)  $(f 2)$(m ])" "$(text eDP-1 "$docked")"
 check_eq "tooltip lists every group on the output" "Group 2: 1, 2, 3
 Group 3: 1" "$(tip DP-4 "$docked")"
 
 printf '2 pcb\n  3   sim rig  \nnot a line\n' > "$tmp/groups"
 printf '21 kicad\n5 notes\n23 R&D\n' > "$tmp/labels"
 check_eq "group names and slot labels show, escaped and trimmed" \
-  "$(hd '2 pcb') $(m '1 kicad')  $(cur 2)  $(m '3 R&amp;D')   $(m '3 sim rig')" \
+  "$(hd '2 pcb') $(m [)$(m '1 kicad')  $(cur 2)  $(m '3 R&amp;D')$(m ])   $(m '3 sim rig')" \
   "$(text DP-4 "$docked" "$tmp/groups" "$tmp/labels")"
 check_eq "tooltip carries the names" "Group 2 pcb: 1 kicad, 2, 3 R&amp;D
 Group 3 sim rig: 1" "$(tip DP-4 "$docked" "$tmp/groups" "$tmp/labels")"
 check_eq "missing state files mean no names" \
-  "$(hd 2) $(m 1)  $(cur 2)  $(m 3)   $(m 3)" "$(text DP-4 "$docked" "$tmp/absent" "$tmp/absent")"
+  "$(hd 2) $(m [)$(m 1)  $(cur 2)  $(m 3)$(m ])   $(m 3)" "$(text DP-4 "$docked" "$tmp/absent" "$tmp/absent")"
 
 urgent="[$(ws 21 21 DP-4 true true),$(ws 22 22 DP-4 false false true),$(ws 31 31 DP-4 false false true)]"
 check_eq "urgent slot and urgent collapsed group are marked" \
-  "$(hd 2) $(cur 1)  $(u 2)   $(u 3)" "$(text DP-4 "$urgent")"
+  "$(hd 2) $(m [)$(cur 1)  $(u 2)$(m ])   $(u 3)" "$(text DP-4 "$urgent")"
 
 # A name sway still carries from an earlier scheme does not leak into a slot.
 legacy="[$(ws 21 '21:2·1 kicad' DP-4 true true)]"
-check_eq "slots show the slot number, not the sway name" "$(hd 2) $(cur 1)" "$(text DP-4 "$legacy")"
+check_eq "slots show the slot number, not the sway name" "$(hd 2) $(m [)$(cur 1)$(m ])" "$(text DP-4 "$legacy")"
 
 mirror="[$(ws 0 0:mirror DP-4 true),$(ws 21 21 DP-4 false)]"
 check_eq "the mirror workspace stands alone and every group collapses" \

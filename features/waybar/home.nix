@@ -691,6 +691,7 @@ in
       #custom-audio,
       #custom-cpu,
       #custom-gpu,
+      #custom-npu,
       #custom-memory,
       #custom-disk,
       #custom-battery,
