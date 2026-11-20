@@ -10,10 +10,10 @@ let
   swaysome = lib.getExe pkgs.swaysome;
   swaymsg = "${pkgs.sway}/bin/swaymsg";
   jq = "${pkgs.jq}/bin/jq";
-  # Workspace labels and group names (see sway-names.sh), read by the Waybar
-  # workspace strip. Keyed by number, so a label outlives its workspace.
+  # Workspace labels, group names and each group's last workspace (see
+  # sway-state.sh). Keyed by number, so an entry outlives its workspace.
   groupState = "\${XDG_STATE_HOME:-$HOME/.local/state}/sway-groups";
-  swayNames = pkgs.writeShellScript "sway-names" ''
+  swayState = pkgs.writeShellScript "sway-state" ''
     PATH="${
       lib.makeBinPath [
         pkgs.coreutils
@@ -21,7 +21,28 @@ let
         pkgs.gnused
       ]
     }:$PATH"
-    ${builtins.readFile ./sway-names.sh}
+    ${builtins.readFile ./sway-state.sh}
+  '';
+  # Records the last focused workspace of each group in `last`.
+  groupLastListen = pkgs.writeShellScript "sway-group-last" ''
+    dir="${groupState}"; f="$dir/last"
+    mkdir -p "$dir"; touch "$f"
+    record() {
+      while IFS= read -r num; do
+        tmp=$(mktemp "$f.XXXXXX")
+        ${swayState} set "$((num / 10))" "$num" < "$f" > "$tmp" && mv "$tmp" "$f"
+      done
+    }
+    ${swaymsg} -t get_workspaces | ${jq} -r '.[] | select(.focused and .num >= 10) | .num' | record
+    ${swaymsg} -r -t subscribe -m '["workspace"]' \
+      | ${jq} --unbuffered -r 'select(.change == "focus") | .current.num | select(. >= 10)' | record
+  '';
+  # Super+N: the group's last focused workspace, or swaysome's choice for a
+  # group not visited yet.
+  focusGroup = pkgs.writeShellScript "sway-focus-group" ''
+    num=$(${swayState} get "$1" < "${groupState}/last" 2>/dev/null)
+    if [ -n "$num" ]; then exec ${swaymsg} workspace number "$num"; fi
+    exec ${swaysome} focus-group "$1"
   '';
   # Super+Shift+n (workspace) / Super+n (group): a fuzzel prompt prefilled
   # with the current name. Esc cancels (fuzzel exits 2). fuzzel ignores Enter
@@ -32,10 +53,10 @@ let
     mkdir -p "$dir"; touch "$f"
     num=$(${swaymsg} -t get_workspaces | ${jq} -r '.[] | select(.focused) | .num')
     [ "$num" -ge 1 ] || exit 0
-    cur=$(${swayNames} get "$num" < "$f")
+    cur=$(${swayState} get "$num" < "$f")
     label=$(${lib.getExe pkgs.fuzzel} --dmenu --prompt-only "Name workspace $num: " --search "$cur" --placeholder "space, Enter: clear") || exit 0
     tmp=$(mktemp "$f.XXXXXX")
-    ${swayNames} set "$num" "$label" < "$f" > "$tmp" && mv "$tmp" "$f"
+    ${swayState} set "$num" "$label" < "$f" > "$tmp" && mv "$tmp" "$f"
     # Names change nothing in sway, so nudge the Waybar strip with a tick.
     ${swaymsg} -t send_tick sway-groups >/dev/null
   '';
@@ -46,10 +67,10 @@ let
     num=$(${swaymsg} -t get_workspaces | ${jq} -r '.[] | select(.focused) | .num')
     [ "$num" -ge 10 ] || exit 0
     group=$((num / 10))
-    cur=$(${swayNames} get "$group" < "$f")
+    cur=$(${swayState} get "$group" < "$f")
     name=$(${lib.getExe pkgs.fuzzel} --dmenu --prompt-only "Name group $group: " --search "$cur" --placeholder "space, Enter: clear") || exit 0
     tmp=$(mktemp "$f.XXXXXX")
-    ${swayNames} set "$group" "$name" < "$f" > "$tmp" && mv "$tmp" "$f"
+    ${swayState} set "$group" "$name" < "$f" > "$tmp" && mv "$tmp" "$f"
     # Names change nothing in sway, so nudge the Waybar strip with a tick.
     ${swaymsg} -t send_tick sway-groups >/dev/null
   '';
@@ -170,6 +191,19 @@ let
 in
 {
   config = {
+    systemd.user.services.sway-group-last = {
+      Install.WantedBy = [ "sway-session.target" ];
+      Service = {
+        ExecStart = "${groupLastListen}";
+        Restart = "always";
+        RestartSec = 2;
+      };
+      Unit = {
+        After = [ "sway-session.target" ];
+        Description = "Remember the last focused workspace of each sway group";
+        PartOf = [ "sway-session.target" ];
+      };
+    };
     services.clipman = {
       enable = true;
     };
@@ -204,7 +238,7 @@ in
                   (lib.nameValuePair "${mod}+Shift+${k}" "exec ${swaysome} move ${k}")
                 ]
                 ++ lib.optionals (n > 0) [
-                  (lib.nameValuePair "Mod4+${k}" "exec ${swaysome} focus-group ${k}")
+                  (lib.nameValuePair "Mod4+${k}" "exec ${focusGroup} ${k}")
                   (lib.nameValuePair "Mod4+Shift+${k}" "exec ${swaysome} move-to-group ${k}")
                 ]
               ) (lib.range 0 9)

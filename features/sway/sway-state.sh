@@ -1,10 +1,10 @@
 #!/bin/sh
-# State files for workspace labels and group names, which the Waybar workspace
-# strip reads.
+# State files for workspace labels, group names and the last workspace of each
+# group.
 #
 # Usage:
-#   sway-names.sh get <key>           value for <key> in the state file on stdin
-#   sway-names.sh set <key> [value]   the state file on stdin with <key> set,
+#   sway-state.sh get <key>           value for <key> in the state file on stdin
+#   sway-state.sh set <key> [value]   the state file on stdin with <key> set,
 #                                     or removed when value is empty
 #
 # State files hold one `<key> <value>` per line, sorted by key. Values are
@@ -24,7 +24,7 @@ case "${1-}" in
       | sort -n -k1,1
     ;;
   *)
-    echo "usage: sway-names.sh get|set ..." >&2
+    echo "usage: sway-state.sh get|set ..." >&2
     exit 2
     ;;
 esac

@@ -1,7 +1,7 @@
 #!/bin/sh
-# Tests for sway-names.sh, driven by fixture workspace JSON and state files.
+# Tests for sway-state.sh, driven by fixture workspace JSON and state files.
 set -u
-script="${1:?usage: sway-names.test.sh <script> <lib>}"
+script="${1:?usage: sway-state.test.sh <script> <lib>}"
 . "${2:?}"
 
 tmp=$(mktemp -d)
