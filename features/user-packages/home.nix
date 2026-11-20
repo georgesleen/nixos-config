@@ -84,6 +84,7 @@ in
   };
   xdg.mimeApps = {
     defaultApplications = {
+      "application/pdf" = "org.pwmt.zathura-pdf-mupdf.desktop";
       "image/avif" = "imv.desktop";
       "image/bmp" = "imv.desktop";
       "image/gif" = "imv.desktop";
