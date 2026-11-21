@@ -42,7 +42,7 @@ let
   # workspace strip shows it as `mirror`.
   mirrorWorkspace = "0:mirror";
 
-  # Re-pins workspaces to the active outputs and refreshes wallpaper and bar.
+  # Re-pins workspaces to the active outputs and refreshes the wallpaper.
   displayChanged = pkgs.writeShellScript "display-changed" ''
     set -eu
     MIRROR=0
@@ -59,7 +59,6 @@ let
     ${swaymsg} -t get_workspaces | ${workspacePlan} "$1" "''${2-}" \
       | while IFS= read -r c; do ${swaymsg} "$c" >/dev/null; done
     ${systemctl} --user restart wallpaper-refresh.service
-    ${systemctl} --user restart waybar.service
   '';
 
   # CALLBACK_CMD: reports errors.
@@ -158,7 +157,7 @@ in
       ExecStart = "${displayChanged}";
       Type = "oneshot";
     };
-    Unit.Description = "Re-pin workspaces and refresh wallpaper and bar after a display change";
+    Unit.Description = "Re-pin workspaces and refresh wallpaper after a display change";
   };
 
   systemd.user.services.display-events = {
