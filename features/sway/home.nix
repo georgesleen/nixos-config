@@ -10,9 +10,11 @@ let
   swaysome = lib.getExe pkgs.swaysome;
   swaymsg = "${pkgs.sway}/bin/swaymsg";
   jq = "${pkgs.jq}/bin/jq";
-  # Workspace labels, group names and each group's last workspace (see
-  # sway-state.sh). Keyed by number, so an entry outlives its workspace.
+  # Workspace labels and group names (see sway-state.sh). Keyed by number, so
+  # an entry outlives its workspace.
   groupState = "\${XDG_STATE_HOME:-$HOME/.local/state}/sway-groups";
+  # Each group's last focused workspace, on tmpfs.
+  groupLast = "\${XDG_RUNTIME_DIR}/sway-groups/last";
   swayState = pkgs.writeShellScript "sway-state" ''
     PATH="${
       lib.makeBinPath [
@@ -23,10 +25,10 @@ let
     }:$PATH"
     ${builtins.readFile ./sway-state.sh}
   '';
-  # Records the last focused workspace of each group in `last`.
+  # Records the last focused workspace of each group in groupLast.
   groupLastListen = pkgs.writeShellScript "sway-group-last" ''
-    dir="${groupState}"; f="$dir/last"
-    mkdir -p "$dir"; touch "$f"
+    f="${groupLast}"
+    mkdir -p "''${f%/*}"; touch "$f"
     record() {
       while IFS= read -r num; do
         tmp=$(mktemp "$f.XXXXXX")
@@ -37,12 +39,12 @@ let
     ${swaymsg} -r -t subscribe -m '["workspace"]' \
       | ${jq} --unbuffered -r 'select(.change == "focus") | .current.num | select(. >= 10)' | record
   '';
-  # Super+N: the group's last focused workspace, or swaysome's choice for a
-  # group not visited yet.
+  # Super+N: the group's last focused workspace, or its slot 1 for a group not
+  # visited yet.
   focusGroup = pkgs.writeShellScript "sway-focus-group" ''
-    num=$(${swayState} get "$1" < "${groupState}/last" 2>/dev/null)
+    num=$(${swayState} get "$1" < "${groupLast}" 2>/dev/null)
     if [ -n "$num" ]; then exec ${swaymsg} workspace number "$num"; fi
-    exec ${swaysome} focus-group "$1"
+    exec ${swaymsg} workspace number "''${1}1"
   '';
   # Super+Shift+n (workspace) / Super+n (group): a fuzzel prompt prefilled
   # with the current name. Esc cancels (fuzzel exits 2). fuzzel ignores Enter
