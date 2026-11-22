@@ -133,3 +133,8 @@ private nixos-pi4 input; nothing needs registering.
 covers and confirm the suite goes red. A check that cannot fail is worse than no
 check: `dock-ss-recover` (since removed) carried a guard that was always true, so
 the unit exited early on every plug and silently no-opped for its whole life.
+
+## Workarounds
+
+- `features/common/default.nix:56` `/etc/ssl/cert.pem`: uv-managed (python-build-standalone) CPython looks for its CA bundle there, and NixOS has only `/etc/ssl/certs/*.crt`.
+- `hosts/gs-framework-13-pro/power.nix:31` webcam port off across sleep: the 2nd Gen webcam drops off USB on s2idle entry, and the disconnect on the armed root hub wakes the system at once.

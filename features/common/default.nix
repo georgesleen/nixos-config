@@ -52,6 +52,8 @@
   };
   # Allow generic Linux binaries (e.g. uv-managed Python) to run via stub ld.
   programs.nix-ld.enable = true;
+  # OpenSSL default CA bundle path for generic Linux binaries (e.g. uv-managed Python).
+  environment.etc."ssl/cert.pem".source = "/etc/ssl/certs/ca-certificates.crt";
   # Networking
   security.pki.certificates = [
     #optional
