@@ -19,7 +19,14 @@
     inkscape # vector graphics editor
     d2 # text-based block diagrams
     openscad # parametric 3D CAD
-    kicad # schematic capture and PCB design
+    # GDK_BACKEND=x11: on native Wayland, eeschema hangs in eglSwapBuffers when a dialog opens.
+    (kicad.overrideAttrs (old: {
+      makeWrapperArgs = old.makeWrapperArgs ++ [
+        "--set"
+        "GDK_BACKEND"
+        "x11"
+      ];
+    })) # schematic capture and PCB design
     ngspice # circuit simulator used with KiCad
     easyeda2kicad # rip symbols from jlc for KiCad
     zed-editor # code editor

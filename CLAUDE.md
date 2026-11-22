@@ -138,3 +138,4 @@ the unit exited early on every plug and silently no-opped for its whole life.
 
 - `features/common/default.nix:56` `/etc/ssl/cert.pem`: uv-managed (python-build-standalone) CPython looks for its CA bundle there, and NixOS has only `/etc/ssl/certs/*.crt`.
 - `hosts/gs-framework-13-pro/power.nix:31` webcam port off across sleep: the 2nd Gen webcam drops off USB on s2idle entry, and the disconnect on the armed root hub wakes the system at once.
+- `features/user-packages/default.nix:22` KiCad `GDK_BACKEND=x11`: on native Wayland under sway, eeschema blocks forever in `eglSwapBuffers` (waiting for a frame callback) when it redraws the canvas behind a dialog; `vblank_mode=0` does not help.
