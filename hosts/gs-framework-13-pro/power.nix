@@ -10,6 +10,8 @@ let
   swapfile = "/swap/swapfile";
   # Physical page offset from `btrfs inspect-internal map-swapfile -r`; changes if the file is recreated.
   resumeOffset = "38036431";
+  webcamPort = pkgs.writeShellScript "webcam-port" (builtins.readFile ./webcam-port.sh);
+  webcamPortsFile = "/run/webcam-ports";
 in
 {
   boot.kernelParams = [ "resume_offset=${resumeOffset}" ];
@@ -24,9 +26,18 @@ in
       "noatime"
     ];
   };
-  # No `exec`: the generated script is `set -e` and both refreshes must run on
+  # The webcam drops off USB on s2idle entry and the disconnect wakes the
+  # system at once; its port stays powered off while asleep.
+  powerManagement.powerDownCommands = ''
+    ${webcamPort} > ${webcamPortsFile}
+    while read -r port; do echo 1 > "$port/disable"; done < ${webcamPortsFile}
+  '';
+  # No `exec`: the generated script is `set -e` and every step must run on
   # every resume.
   powerManagement.resumeCommands = ''
+    if [ -f ${webcamPortsFile} ]; then
+      while read -r port; do echo 0 > "$port/disable" || true; done < ${webcamPortsFile}
+    fi
     ${pkgs.systemd}/bin/systemctl try-restart dnscrypt-proxy.service
     ${pkgs.systemd}/bin/systemctl try-restart NetworkManager.service
   '';
