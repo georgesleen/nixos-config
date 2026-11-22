@@ -225,6 +225,7 @@ in
           input."type:touchpad".accel_profile = "flat";
           input."type:touchpad".natural_scroll = "enabled";
           input."type:touchpad".pointer_accel = "0.7";
+          input."type:touchpad".tap = "enabled";
           keybindings =
             # Workspaces come in swaysome groups of ten (group N is N0-N9). The
             # mod key picks a slot inside the current group, Super picks the
