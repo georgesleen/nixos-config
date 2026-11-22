@@ -1,0 +1,45 @@
+From d00edd6dcded0bdbfc5a4c3b6bffacfa30f0e8c1 Mon Sep 17 00:00:00 2001
+From: Rain <rain@sunshowers.io>
+Date: Sun, 8 Nov 2026 22:54:17 -0800
+Subject: [PATCH] quirks: disable the hysteresis on the Framework Laptop 13 Pro
+ touchpad
+
+The Framework Laptop 13 Pro has a PixArt 093A:1343 haptic touchpad. As
+shown by the recordings in
+https://gitlab.freedesktop.org/libinput/libinput/-/work_items/1364, it
+is jitter-free, so if wobble detection gets turned on it starts feeling
+noticeably worse.
+
+The quirk matches on DMI as well as the touchpad ID, since the
+jitter-free behavior has only been verified on this laptop. (I guess
+there can be other sources of jitter, so I wanted to be conservative
+here.)
+
+Assisted-by: Claude:claude-opus-5-5
+Part-of: <https://gitlab.freedesktop.org/libinput/libinput/-/merge_requests/1537>
+---
+ quirks/50-system-framework.quirks | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/quirks/50-system-framework.quirks b/quirks/50-system-framework.quirks
+index 67d30cb7b..870cefdfc 100644
+--- a/quirks/50-system-framework.quirks
++++ b/quirks/50-system-framework.quirks
+@@ -5,3 +5,14 @@ MatchName=Framework Laptop 16 Keyboard Module*
+ MatchUdevType=keyboard
+ MatchDMIModalias=dmi:*:svnFramework:pnLaptop16*:*
+ AttrKeyboardIntegration=internal
++
++# Framework Laptop 13 Pro haptic touchpad, known to be jitter-free.
++# Limited to the Laptop 13 Pro for now since that's the only system
++# this has been verified on.
++[Framework Laptop 13 Pro Haptic Touchpad]
++MatchBus=i2c
++MatchUdevType=touchpad
++MatchVendor=0x093A
++MatchProduct=0x1343
++MatchDMIModalias=dmi:*:svnFramework:pnLaptop13Pro*:*
++AttrTouchpadHysteresis=0
+-- 
+GitLab
+

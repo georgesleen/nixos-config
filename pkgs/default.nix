@@ -7,6 +7,14 @@
     awww = prev.awww.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [ ./awww/awww-fit-padding.patch ];
     });
+    # Hysteresis off on the Framework 13 Pro touchpad (libinput!1537); drop once released.
+    libinput = prev.libinput.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [
+        ./libinput/touchpad-hysteresis-plugin-disable.patch
+        ./libinput/quirks-touchpad-hysteresis.patch
+        ./libinput/quirks-framework-13-pro-hysteresis.patch
+      ];
+    });
     # swaymsg exits instead of spinning when IPC closes mid-payload (swaywm/sway#9338).
     sway-unwrapped = prev.sway-unwrapped.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [ ./sway/sway-ipc-recv-eof.patch ];

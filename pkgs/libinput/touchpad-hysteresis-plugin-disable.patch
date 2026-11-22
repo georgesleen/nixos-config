@@ -1,0 +1,265 @@
+From baf5b097eb22ac6c9fdda8969441c0ad378ce93e Mon Sep 17 00:00:00 2001
+From: Rain <rain@sunshowers.io>
+Date: Fri, 6 Nov 2026 15:53:43 -0800
+Subject: [PATCH] touchpad: don't let wobble detection re-enable hysteresis
+ disabled by a plugin
+
+Plugins run just once at the beginning of the process, and if a plugin
+requested that hysteresis be disabled, that was only applied at the very
+beginning. If wobble was detected afterwards, hysteresis would be turned
+back on.
+
+Replace the bool with a three-state enum:
+
+- inactive (off, but wobble detection may switch it on)
+- active
+- disabled (by a plugin; cannot be turned on by wobble)
+
+(I had Opus 5.5's assistance in finding the issue and suggesting the
+first version of the patch, but reworked it and the test significantly
+based on my best understanding. Any errors in it are probably mine!)
+
+Fixes: afd3be9a99d2 ("touchpad: allow disabling the touchpad hysteresis")
+Assisted-by: Claude:claude-opus-5-5
+Part-of: <https://gitlab.freedesktop.org/libinput/libinput/-/merge_requests/1533>
+---
+ src/evdev-mt-touchpad.c | 13 ++++++-----
+ src/evdev-mt-touchpad.h | 10 +++++++-
+ test/litest.c           |  9 ++++++++
+ test/litest.h           |  8 +++++++
+ test/test-plugins-lua.c | 51 +++++++++++++++++++++++++++++++++++++++++
+ test/test-touchpad.c    | 23 +++++++++++++++++++
+ 6 files changed, 107 insertions(+), 7 deletions(-)
+
+diff --git a/src/evdev-mt-touchpad.c b/src/evdev-mt-touchpad.c
+index 81b803de9..ef0aab2ba 100644
+--- a/src/evdev-mt-touchpad.c
++++ b/src/evdev-mt-touchpad.c
+@@ -190,7 +190,7 @@ tp_detect_wobbling(struct tp_dispatch *tp, struct tp_touch *t, usec_t time)
+ 	if (tp->nfingers_down != 1 || tp->nfingers_down != tp->old_nfingers_down)
+ 		return;
+ 
+-	if (tp->hysteresis.enabled || t->history.count == 0)
++	if (tp->hysteresis.state != HYSTERESIS_STATE_INACTIVE || t->history.count == 0)
+ 		return;
+ 
+ 	if (!(tp->queued & TOUCHPAD_EVENT_MOTION)) {
+@@ -216,7 +216,7 @@ tp_detect_wobbling(struct tp_dispatch *tp, struct tp_touch *t, usec_t time)
+ 
+ 		t->hysteresis.x_motion_history |= bit(2);
+ 		if (t->hysteresis.x_motion_history == r_l_r) {
+-			tp->hysteresis.enabled = true;
++			tp->hysteresis.state = HYSTERESIS_STATE_ACTIVE;
+ 			evdev_log_debug(tp->device,
+ 					"hysteresis enabled. "
+ 					"See %s/touchpad-jitter.html for details\n",
+@@ -228,7 +228,7 @@ tp_detect_wobbling(struct tp_dispatch *tp, struct tp_touch *t, usec_t time)
+ static inline void
+ tp_motion_hysteresis(struct tp_dispatch *tp, struct tp_touch *t)
+ {
+-	if (!tp->hysteresis.enabled)
++	if (tp->hysteresis.state != HYSTERESIS_STATE_ACTIVE)
+ 		return;
+ 
+ 	if (t->history.count > 0)
+@@ -2901,7 +2901,7 @@ tp_interface_disable_feature(struct evdev_dispatch *dispatch,
+ 		tp->jump.detection_disabled = true;
+ 		break;
+ 	case LIBINPUT_FEATURE_TOUCHPAD_HYSTERESIS:
+-		tp->hysteresis.enabled = false;
++		tp->hysteresis.state = HYSTERESIS_STATE_DISABLED;
+ 		break;
+ 	case LIBINPUT_FEATURE_TOUCHPAD_PALM_DETECTION:
+ 		tp->palm.use_mt_tool = false;
+@@ -3718,8 +3718,9 @@ tp_init_hysteresis(struct tp_dispatch *tp)
+ 
+ 	tp->hysteresis.margin.x = xmargin;
+ 	tp->hysteresis.margin.y = ymargin;
+-	tp->hysteresis.enabled = (ax->fuzz || ay->fuzz);
+-	if (tp->hysteresis.enabled)
++	tp->hysteresis.state = (ax->fuzz || ay->fuzz) ? HYSTERESIS_STATE_ACTIVE
++						      : HYSTERESIS_STATE_INACTIVE;
++	if (tp->hysteresis.state == HYSTERESIS_STATE_ACTIVE)
+ 		evdev_log_debug(tp->device,
+ 				"hysteresis enabled. "
+ 				"See %s/touchpad-jitter.html for details\n",
+diff --git a/src/evdev-mt-touchpad.h b/src/evdev-mt-touchpad.h
+index 48375b7c2..60ac603e7 100644
+--- a/src/evdev-mt-touchpad.h
++++ b/src/evdev-mt-touchpad.h
+@@ -189,6 +189,14 @@ enum tp_thumb_state {
+ 	THUMB_STATE_DEAD,
+ };
+ 
++enum tp_hysteresis_state {
++	/* Off, but wobble detection may switch it on */
++	HYSTERESIS_STATE_INACTIVE = 0,
++	HYSTERESIS_STATE_ACTIVE,
++	/* Disabled by a plugin, never switched on again */
++	HYSTERESIS_STATE_DISABLED,
++};
++
+ enum tp_jump_state {
+ 	JUMP_STATE_IGNORE = 0,
+ 	JUMP_STATE_EXPECT_FIRST,
+@@ -360,7 +368,7 @@ struct tp_dispatch {
+ 	} touch_size;
+ 
+ 	struct {
+-		bool enabled;
++		enum tp_hysteresis_state state;
+ 		struct device_coords margin;
+ 		unsigned int other_event_count;
+ 		usec_t last_motion_time;
+diff --git a/test/litest.c b/test/litest.c
+index 5d4e86864..3b2b74512 100644
+--- a/test/litest.c
++++ b/test/litest.c
+@@ -2838,6 +2838,15 @@ litest_touch_move_extended(struct litest_device *d,
+ 	litest_slot_move(d, slot, x, y, axes, true);
+ }
+ 
++void
++litest_touch_wobble(struct litest_device *d, unsigned int slot, double x, double y)
++{
++	for (int i = 0; i < 3; i++) {
++		litest_touch_move(d, slot, x + 1, y);
++		litest_touch_move(d, slot, x, y);
++	}
++}
++
+ void
+ litest_touch_move_to(struct litest_device *d,
+ 		     unsigned int slot,
+diff --git a/test/litest.h b/test/litest.h
+index b7693c8a3..cec5e34b8 100644
+--- a/test/litest.h
++++ b/test/litest.h
+@@ -931,6 +931,14 @@ litest_touch_move_extended(struct litest_device *d,
+ 			   double y,
+ 			   struct axis_replacement *axes);
+ 
++/**
++ * Wobble at position x/y left and right by 1%, in quick enough succession that
++ * the touchpad's wobble detection treats it as jitter and switches hysteresis
++ * on. The touch must be down at x/y already, and is back at x/y afterwards.
++ */
++void
++litest_touch_wobble(struct litest_device *d, unsigned int slot, double x, double y);
++
+ void
+ litest_touch_sequence(struct litest_device *d,
+ 		      unsigned int slot,
+diff --git a/test/test-plugins-lua.c b/test/test-plugins-lua.c
+index e61806d31..695c6ebce 100644
+--- a/test/test-plugins-lua.c
++++ b/test/test-plugins-lua.c
+@@ -1079,6 +1079,56 @@ START_TEST(lua_disable_touchpad_jump_detection)
+ }
+ END_TEST
+ 
++START_TEST(lua_disable_touchpad_hysteresis)
++{
++	enum when when = litest_test_param_get_i32(test_env->params, "when");
++	_destroy_(tmpdir) *tmpdir = tmpdir_create(NULL);
++	/* Disable only on the first frame, similar to what a real plugin would do.
++	 * Disabling on every frame would turn hysteresis back off before each
++	 * frame, and hide the situation where wobble detection re-enables it */
++	_autofree_ char *lua = strdup_printf(
++		"libinput:register({1})\n"
++		"local disabled = false\n"
++		"function frame_handler(dev, f, ts)\n"
++		"  if not disabled then\n"
++		"    dev:disable_feature(\"touchpad-hysteresis\")\n"
++		"    disabled = true\n"
++		"  end\n"
++		"end\n"
++		"function new_device(device)\n"
++		"  %sdevice:disable_feature(\"touchpad-hysteresis\")\n"
++		"  %sdevice:connect(\"evdev-frame\", frame_handler)\n"
++		"end\n"
++		"libinput:connect(\"new-evdev-device\", new_device)\n",
++		when == DEVICE_NEW ? "" : "-- ",
++		when == FIRST_FRAME ? "" : "-- ");
++
++	_autofree_ char *path = litest_write_plugin(tmpdir->path, lua);
++	_litest_context_destroy_ struct libinput *li =
++		litest_create_context_with_plugindir(tmpdir->path);
++
++	libinput_plugin_system_load_plugins(li, LIBINPUT_PLUGIN_SYSTEM_FLAG_NONE);
++	litest_drain_events(li);
++
++	/* No fuzz, so hysteresis starts off and only wobble detection
++	 * could switch it on */
++	_destroy_(litest_device) *dev = litest_add_device(li, LITEST_SYNAPTICS_RMI4);
++	litest_drain_events(li);
++
++	litest_touch_down(dev, 0, 50, 50);
++	litest_touch_wobble(dev, 0, 50, 50);
++	litest_drain_events(li);
++
++	/* 3 units, inside the resolution/4 = 5 unit margin, so this would
++	 * be swallowed if hysteresis were on */
++	litest_touch_move(dev, 0, 50.2, 50);
++	litest_assert_only_typed_events(li, LIBINPUT_EVENT_POINTER_MOTION);
++
++	litest_touch_up(dev, 0);
++	litest_assert_empty_queue(li);
++}
++END_TEST
++
+ START_TEST(lua_disable_wheel_debouncing)
+ {
+ 	enum when when = litest_test_param_get_i32(test_env->params, "when");
+@@ -1345,6 +1395,7 @@ TEST_COLLECTION(lua)
+ 					litest_named_i32(FIRST_FRAME)) {
+ 		litest_add_parametrized_no_device(lua_disable_button_debounce, params);
+ 		litest_add_parametrized_no_device(lua_disable_touchpad_jump_detection, params);
++		litest_add_parametrized_no_device(lua_disable_touchpad_hysteresis, params);
+ 		litest_add_parametrized_no_device(lua_disable_wheel_debouncing, params);
+ 
+ 		litest_add_parametrized_no_device(lua_remove_plugin_on_timeout, params);
+diff --git a/test/test-touchpad.c b/test/test-touchpad.c
+index e086b39ac..f74851b21 100644
+--- a/test/test-touchpad.c
++++ b/test/test-touchpad.c
+@@ -7723,6 +7723,28 @@ START_TEST(touchpad_fuzz)
+ }
+ END_TEST
+ 
++START_TEST(touchpad_wobble_enables_hysteresis)
++{
++	struct litest_device *dev = litest_current_device();
++	struct libinput *li = dev->libinput;
++
++	/* No fuzz, so hysteresis starts off and only wobble detection
++	 * switches it on */
++	litest_touch_down(dev, 0, 50, 50);
++	litest_drain_events(li);
++
++	litest_touch_wobble(dev, 0, 50, 50);
++	litest_drain_events(li);
++
++	/* 3 units, inside the resolution/4 = 5 unit margin */
++	litest_touch_move(dev, 0, 50.2, 50);
++	litest_assert_empty_queue(li);
++
++	litest_touch_up(dev, 0);
++	litest_assert_empty_queue(li);
++}
++END_TEST
++
+ TEST_COLLECTION(touchpad)
+ {
+ 	/* clang-format off */
+@@ -7880,6 +7902,7 @@ TEST_COLLECTION(touchpad)
+ 	litest_add_for_device(touchpad_end_start_touch, LITEST_WACOM_INTUOS5_FINGER);
+ 
+ 	litest_add(touchpad_fuzz, LITEST_TOUCHPAD, LITEST_ANY);
++	litest_add_for_device(touchpad_wobble_enables_hysteresis, LITEST_SYNAPTICS_RMI4);
+ 	/* clang-format on */
+ }
+ 
+-- 
+GitLab
+

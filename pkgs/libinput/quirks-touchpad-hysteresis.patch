@@ -1,0 +1,385 @@
+From 1cf63c3026e56e079d99dddb2908a697e1541488 Mon Sep 17 00:00:00 2001
+From: Rain <rain@sunshowers.io>
+Date: Sun, 8 Nov 2026 22:54:17 -0800
+Subject: [PATCH] quirks: add AttrTouchpadHysteresis to enable or disable the
+ hysteresis
+
+On touchpads without fuzz, the hysteresis starts off and wobble
+detection switches it on at runtime. Some touchpads with high-quality
+sensors are jitter-free, and on those touchpads, small real
+back-and-forth motion is enough to trigger wobble detection. From then
+on, the touchpad feels notably worse since small motions are dropped.
+
+Add the AttrTouchpadHysteresis quirk, which can be set to either 0
+(disable permanently) or 1 (always enable it, even on touchpads without
+a reported fuzz).
+
+See https://gitlab.freedesktop.org/libinput/libinput/-/work_items/1364
+for more details.
+
+Assisted-by: Claude:claude-opus-5-5
+Part-of: <https://gitlab.freedesktop.org/libinput/libinput/-/merge_requests/1537>
+---
+ doc/user/device-quirks.rst               |   6 ++
+ doc/user/touchpad-jitter.rst             |   7 ++
+ meson.build                              |   1 +
+ src/evdev-mt-touchpad.c                  |  16 +++-
+ src/evdev-mt-touchpad.h                  |   3 +-
+ src/quirks.c                             |   9 ++
+ src/quirks.h                             |   1 +
+ test/litest-device-touchpad-hysteresis.c | 109 +++++++++++++++++++++++
+ test/litest.h                            |   1 +
+ test/test-quirks.c                       |   1 +
+ test/test-touchpad.c                     |  49 ++++++++++
+ tools/shared.c                           |   1 +
+ 12 files changed, 201 insertions(+), 3 deletions(-)
+ create mode 100644 test/litest-device-touchpad-hysteresis.c
+
+diff --git a/doc/user/device-quirks.rst b/doc/user/device-quirks.rst
+index e0959a20d..ff31bc1a6 100644
+--- a/doc/user/device-quirks.rst
++++ b/doc/user/device-quirks.rst
+@@ -213,6 +213,12 @@ AttrPointingStickIntegration=internal|external
+ AttrTabletSmoothing=1|0
+     Enables (1) or disables (0) input smoothing for tablet devices. Smoothing is enabled
+     by default, except on AES devices.
++AttrTouchpadHysteresis=1|0
++    Enables (1) or disables (0) the touchpad hysteresis; see
++    :ref:`touchpad_jitter`. By default, the hysteresis is enabled if the
++    device has a nonzero fuzz and otherwise switched on when libinput
++    detects jitter. Disable it on touchpads with high-quality, jitter-free
++    sensors, where the hysteresis would only discard intended motion.
+ 
+ .. _device-quirks-matches:
+ 
+diff --git a/doc/user/touchpad-jitter.rst b/doc/user/touchpad-jitter.rst
+index 116678395..cb6d786e0 100644
+--- a/doc/user/touchpad-jitter.rst
++++ b/doc/user/touchpad-jitter.rst
+@@ -17,6 +17,13 @@ libinput uses the kernel ``fuzz`` value to determine the size of the
+ hysteresis. Users should override this with a udev hwdb entry where the
+ device itself does not provide the correct value.
+ 
++If the fuzz is zero, the hysteresis starts disabled and libinput switches
++it on when it detects jitter. The ``AttrTouchpadHysteresis`` quirk overrides
++this: ``AttrTouchpadHysteresis=0`` disables the hysteresis permanently, even
++if the device has a fuzz or jitter is detected, and
++``AttrTouchpadHysteresis=1`` enables it from the start. See
++:ref:`device-quirks` for how to add a local quirk.
++
+ .. _touchpad_jitter_fuzz_override:
+ 
+ ------------------------------------------------------------------------------
+diff --git a/meson.build b/meson.build
+index a9d58de1e..4af9319db 100644
+--- a/meson.build
++++ b/meson.build
+@@ -947,6 +947,7 @@ if get_option('tests')
+ 		'test/litest-device-thinkpad-extrabuttons.c',
+ 		'test/litest-device-trackpoint.c',
+ 		'test/litest-device-touch-screen.c',
++		'test/litest-device-touchpad-hysteresis.c',
+ 		'test/litest-device-touchpad-palm-threshold-zero.c',
+ 		'test/litest-device-touchscreen-invalid-range.c',
+ 		'test/litest-device-touchscreen-fuzz.c',
+diff --git a/src/evdev-mt-touchpad.c b/src/evdev-mt-touchpad.c
+index ef0aab2ba..f0060748f 100644
+--- a/src/evdev-mt-touchpad.c
++++ b/src/evdev-mt-touchpad.c
+@@ -3718,8 +3718,20 @@ tp_init_hysteresis(struct tp_dispatch *tp)
+ 
+ 	tp->hysteresis.margin.x = xmargin;
+ 	tp->hysteresis.margin.y = ymargin;
+-	tp->hysteresis.state = (ax->fuzz || ay->fuzz) ? HYSTERESIS_STATE_ACTIVE
+-						      : HYSTERESIS_STATE_INACTIVE;
++
++	bool use_hysteresis;
++	_unref_(quirks) *q = libinput_device_get_quirks(&tp->device->base);
++	if (q && quirks_get_bool(q, QUIRK_ATTR_TOUCHPAD_HYSTERESIS, &use_hysteresis)) {
++		tp->hysteresis.state = use_hysteresis ? HYSTERESIS_STATE_ACTIVE
++						      : HYSTERESIS_STATE_DISABLED;
++		if (!use_hysteresis)
++			evdev_log_debug(tp->device, "hysteresis disabled by quirk\n");
++	} else {
++		tp->hysteresis.state = (ax->fuzz || ay->fuzz)
++					       ? HYSTERESIS_STATE_ACTIVE
++					       : HYSTERESIS_STATE_INACTIVE;
++	}
++
+ 	if (tp->hysteresis.state == HYSTERESIS_STATE_ACTIVE)
+ 		evdev_log_debug(tp->device,
+ 				"hysteresis enabled. "
+diff --git a/src/evdev-mt-touchpad.h b/src/evdev-mt-touchpad.h
+index 60ac603e7..e5c4ad0d3 100644
+--- a/src/evdev-mt-touchpad.h
++++ b/src/evdev-mt-touchpad.h
+@@ -193,7 +193,8 @@ enum tp_hysteresis_state {
+ 	/* Off, but wobble detection may switch it on */
+ 	HYSTERESIS_STATE_INACTIVE = 0,
+ 	HYSTERESIS_STATE_ACTIVE,
+-	/* Disabled by a plugin, never switched on again */
++	/* Disabled by a plugin or the AttrTouchpadHysteresis=0 quirk,
++	 * never switched on again */
+ 	HYSTERESIS_STATE_DISABLED,
+ };
+ 
+diff --git a/src/quirks.c b/src/quirks.c
+index 8d03ba6d6..99ece5663 100644
+--- a/src/quirks.c
++++ b/src/quirks.c
+@@ -327,6 +327,8 @@ quirk_get_name(enum quirk q)
+ 		return "AttrUseVelocityAveraging";
+ 	case QUIRK_ATTR_TABLET_SMOOTHING:
+ 		return "AttrTabletSmoothing";
++	case QUIRK_ATTR_TOUCHPAD_HYSTERESIS:
++		return "AttrTouchpadHysteresis";
+ 	case QUIRK_ATTR_THUMB_SIZE_THRESHOLD:
+ 		return "AttrThumbSizeThreshold";
+ 	case QUIRK_ATTR_MSC_TIMESTAMP:
+@@ -883,6 +885,13 @@ parse_attr(struct quirks_context *ctx,
+ 		p->type = PT_BOOL;
+ 		p->value.b = b;
+ 		rc = true;
++	} else if (streq(key, quirk_get_name(QUIRK_ATTR_TOUCHPAD_HYSTERESIS))) {
++		p->id = QUIRK_ATTR_TOUCHPAD_HYSTERESIS;
++		if (!parse_boolean_property(value, &b))
++			goto out;
++		p->type = PT_BOOL;
++		p->value.b = b;
++		rc = true;
+ 	} else if (streq(key, quirk_get_name(QUIRK_ATTR_THUMB_PRESSURE_THRESHOLD))) {
+ 		p->id = QUIRK_ATTR_THUMB_PRESSURE_THRESHOLD;
+ 		if (!safe_atou(value, &v))
+diff --git a/src/quirks.h b/src/quirks.h
+index 25bb95e11..f14c8752d 100644
+--- a/src/quirks.h
++++ b/src/quirks.h
+@@ -112,6 +112,7 @@ enum quirk {
+ 	QUIRK_ATTR_TABLET_SMOOTHING,
+ 	QUIRK_ATTR_THUMB_PRESSURE_THRESHOLD,
+ 	QUIRK_ATTR_THUMB_SIZE_THRESHOLD,
++	QUIRK_ATTR_TOUCHPAD_HYSTERESIS,
+ 	QUIRK_ATTR_TOUCH_SIZE_RANGE,
+ 	QUIRK_ATTR_TPKBCOMBO_LAYOUT,
+ 	QUIRK_ATTR_TRACKPOINT_INTEGRATION,
+diff --git a/test/litest-device-touchpad-hysteresis.c b/test/litest-device-touchpad-hysteresis.c
+new file mode 100644
+index 000000000..9a4f79d86
+--- /dev/null
++++ b/test/litest-device-touchpad-hysteresis.c
+@@ -0,0 +1,109 @@
++/*
++ * Copyright © 2026 Rain
++ *
++ * Permission is hereby granted, free of charge, to any person obtaining a
++ * copy of this software and associated documentation files (the "Software"),
++ * to deal in the Software without restriction, including without limitation
++ * the rights to use, copy, modify, merge, publish, distribute, sublicense,
++ * and/or sell copies of the Software, and to permit persons to whom the
++ * Software is furnished to do so, subject to the following conditions:
++ *
++ * The above copyright notice and this permission notice (including the next
++ * paragraph) shall be included in all copies or substantial portions of the
++ * Software.
++ *
++ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++ * THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++ * DEALINGS IN THE SOFTWARE.
++ */
++
++#include "config.h"
++
++#include "litest-int.h"
++#include "litest.h"
++
++static struct input_event down[] = {
++	{ .type = EV_ABS, .code = ABS_X, .value = LITEST_AUTO_ASSIGN },
++	{ .type = EV_ABS, .code = ABS_Y, .value = LITEST_AUTO_ASSIGN },
++	{ .type = EV_ABS, .code = ABS_MT_SLOT, .value = LITEST_AUTO_ASSIGN },
++	{ .type = EV_ABS, .code = ABS_MT_TRACKING_ID, .value = LITEST_AUTO_ASSIGN },
++	{ .type = EV_ABS, .code = ABS_MT_POSITION_X, .value = LITEST_AUTO_ASSIGN },
++	{ .type = EV_ABS, .code = ABS_MT_POSITION_Y, .value = LITEST_AUTO_ASSIGN },
++	{ .type = EV_SYN, .code = SYN_REPORT, .value = 0 },
++	{ .type = -1, .code = -1 },
++};
++
++static struct input_event move[] = {
++	{ .type = EV_ABS, .code = ABS_MT_SLOT, .value = LITEST_AUTO_ASSIGN },
++	{ .type = EV_ABS, .code = ABS_X, .value = LITEST_AUTO_ASSIGN },
++	{ .type = EV_ABS, .code = ABS_Y, .value = LITEST_AUTO_ASSIGN },
++	{ .type = EV_ABS, .code = ABS_MT_POSITION_X, .value = LITEST_AUTO_ASSIGN },
++	{ .type = EV_ABS, .code = ABS_MT_POSITION_Y, .value = LITEST_AUTO_ASSIGN },
++	{ .type = EV_SYN, .code = SYN_REPORT, .value = 0 },
++	{ .type = -1, .code = -1 },
++};
++
++static struct litest_device_interface interface = {
++	.touch_down_events = down,
++	.touch_move_events = move,
++};
++
++static struct input_id input_id = {
++	.bustype = 0x18,
++	.vendor = 0x1,
++	.product = 0x1,
++};
++
++/* clang-format off */
++static int events[] = {
++	EV_KEY, BTN_LEFT,
++	EV_KEY, BTN_TOOL_FINGER,
++	EV_KEY, BTN_TOUCH,
++	EV_KEY, BTN_TOOL_DOUBLETAP,
++	EV_KEY, BTN_TOOL_TRIPLETAP,
++	EV_KEY, BTN_TOOL_QUADTAP,
++	EV_KEY, BTN_TOOL_QUINTTAP,
++	INPUT_PROP_MAX, INPUT_PROP_POINTER,
++	INPUT_PROP_MAX, INPUT_PROP_BUTTONPAD,
++	-1, -1,
++};
++/* clang-format on */
++
++/* clang-format off */
++static struct input_absinfo absinfo[] = {
++	{ ABS_X, 0, 2833, 0, 0, 24 },
++	{ ABS_Y, 0, 1723, 0, 0, 24 },
++	{ ABS_MT_SLOT, 0, 4, 0, 0, 0 },
++	{ ABS_MT_POSITION_X, 0, 2833, 0, 0, 24 },
++	{ ABS_MT_POSITION_Y, 0, 1723, 0, 0, 24 },
++	{ ABS_MT_TOOL_TYPE, 0, 2, 0, 0, 0 },
++	{ ABS_MT_TRACKING_ID, 0, 65535, 0, 0, 0 },
++	{ .value = -1 },
++};
++/* clang-format on */
++
++static const char quirk_file[] =
++	"[litest Touchpad Hysteresis 0]\n"
++	"MatchName=litest Touchpad Hysteresis 0\n"
++	"AttrTouchpadHysteresis=0\n"
++	"\n"
++	"[litest Touchpad Hysteresis 1]\n"
++	"MatchName=litest Touchpad Hysteresis 1\n"
++	"AttrTouchpadHysteresis=1\n";
++
++TEST_DEVICE(LITEST_TOUCHPAD_HYSTERESIS,
++	    .features = LITEST_IGNORED, /* Only use for specific tests */
++	    .interface = &interface,
++	    .name = "Touchpad Hysteresis 0",
++	    .id = &input_id,
++	    .events = events,
++	    .absinfo = absinfo,
++	    .udev_properties = {
++		    { "ID_INTEGRATION", "internal" },
++		    { NULL },
++	    },
++	    .quirk_file = quirk_file, )
+diff --git a/test/litest.h b/test/litest.h
+index cec5e34b8..057b6cffc 100644
+--- a/test/litest.h
++++ b/test/litest.h
+@@ -447,6 +447,7 @@ enum litest_device_type {
+ 	LITEST_SYNAPTICS_RMI4,
+ 	LITEST_SYNAPTICS_TOPBUTTONPAD,
+ 	LITEST_SYNAPTICS_TOUCHPAD,
++	LITEST_TOUCHPAD_HYSTERESIS,
+ 	LITEST_TOUCHPAD_PALMPRESSURE_ZERO,
+ 	LITEST_WACOM_INTUOS5_FINGER,
+ 
+diff --git a/test/test-quirks.c b/test/test-quirks.c
+index 13708796a..b1cdfc16e 100644
+--- a/test/test-quirks.c
++++ b/test/test-quirks.c
+@@ -1258,6 +1258,7 @@ START_TEST(quirks_parse_bool_attr)
+ 	enum quirk attrs[] = {
+ 		QUIRK_ATTR_USE_VELOCITY_AVERAGING,
+ 		QUIRK_ATTR_TABLET_SMOOTHING,
++		QUIRK_ATTR_TOUCHPAD_HYSTERESIS,
+ 	};
+ 	/* clang-format off */
+ 	struct qtest_bool test_values[] = {
+diff --git a/test/test-touchpad.c b/test/test-touchpad.c
+index ae9f05abb..ecd6a65b2 100644
+--- a/test/test-touchpad.c
++++ b/test/test-touchpad.c
+@@ -7745,6 +7745,53 @@ START_TEST(touchpad_wobble_enables_hysteresis)
+ }
+ END_TEST
+ 
++START_TEST(touchpad_hysteresis_disabled_by_quirk)
++{
++	struct litest_device *dev = litest_current_device();
++	struct libinput *li = dev->libinput;
++
++	/* AttrTouchpadHysteresis=0: the wobble that switches hysteresis on
++	 * in touchpad_wobble_enables_hysteresis must not do so here */
++	litest_touch_down(dev, 0, 50, 50);
++	litest_drain_events(li);
++
++	litest_touch_wobble(dev, 0, 50, 50);
++	litest_drain_events(li);
++
++	/* 3 units, inside the resolution/4 = 6 unit margin */
++	litest_touch_move(dev, 0, 50.1, 50);
++	litest_assert_only_typed_events(li, LIBINPUT_EVENT_POINTER_MOTION);
++
++	litest_touch_up(dev, 0);
++	litest_assert_empty_queue(li);
++}
++END_TEST
++
++START_TEST(touchpad_hysteresis_enabled_by_quirk)
++{
++	/* Same device with zero fuzz, renamed to match the
++	 * AttrTouchpadHysteresis=1 section of its quirk file */
++	_destroy_(litest_device) *dev =
++		litest_create_device_with_overrides(LITEST_TOUCHPAD_HYSTERESIS,
++						    "Touchpad Hysteresis 1",
++						    NULL,
++						    NULL,
++						    NULL);
++	struct libinput *li = dev->libinput;
++
++	litest_touch_down(dev, 0, 50, 50);
++	litest_drain_events(li);
++
++	/* No wobble: the hysteresis is on from the start, so a 3 unit move
++	 * inside the resolution/4 = 6 unit margin is discarded */
++	litest_touch_move(dev, 0, 50.1, 50);
++	litest_assert_empty_queue(li);
++
++	litest_touch_up(dev, 0);
++	litest_assert_empty_queue(li);
++}
++END_TEST
++
+ TEST_COLLECTION(touchpad)
+ {
+ 	/* clang-format off */
+@@ -7903,6 +7950,8 @@ TEST_COLLECTION(touchpad)
+ 
+ 	litest_add(touchpad_fuzz, LITEST_TOUCHPAD, LITEST_ANY);
+ 	litest_add_for_device(touchpad_wobble_enables_hysteresis, LITEST_SYNAPTICS_RMI4);
++	litest_add_for_device(touchpad_hysteresis_disabled_by_quirk, LITEST_TOUCHPAD_HYSTERESIS);
++	litest_add_no_device(touchpad_hysteresis_enabled_by_quirk);
+ 	/* clang-format on */
+ }
+ 
+diff --git a/tools/shared.c b/tools/shared.c
+index f75d21c5d..a7217257d 100644
+--- a/tools/shared.c
++++ b/tools/shared.c
+@@ -1037,6 +1037,7 @@ tools_list_device_quirks(struct quirks_context *ctx,
+ 				break;
+ 			case QUIRK_ATTR_USE_VELOCITY_AVERAGING:
+ 			case QUIRK_ATTR_TABLET_SMOOTHING:
++			case QUIRK_ATTR_TOUCHPAD_HYSTERESIS:
+ 			case QUIRK_ATTR_IS_VIRTUAL:
+ 				quirks_get_bool(quirks, q, &b);
+ 				snprintf(buf, sizeof(buf), "%s=%d", name, b);
+-- 
+GitLab
+
