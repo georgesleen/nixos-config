@@ -280,6 +280,7 @@ in
               "${mod}+k" = "focus up";
               "${mod}+l" = "focus right";
               "${mod}+minus" = "scratchpad show";
+              "${mod}+n" = "exec ${pkgs.swaynotificationcenter}/bin/swaync-client --toggle-panel --skip-wait";
               "${mod}+r" = "mode resize";
               "${mod}+s" = "layout stacking";
               "${mod}+space" = "focus mode_toggle";

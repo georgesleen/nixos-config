@@ -50,7 +50,7 @@
     "gtk"
     "kitty"
     "librepods"
-    "mako"
+    "swaync"
     "wluma"
     "updates"
     "swayidle"

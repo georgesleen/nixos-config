@@ -537,6 +537,7 @@ let
     done <<< "$filesystems"
     ${tooltipJson} "<span color='${c.disk}'>󰋊 $label</span>" "$tooltip"
   '';
+  swayncClient = "${pkgs.swaynotificationcenter}/bin/swaync-client";
 in
 {
   programs.waybar = {
@@ -601,6 +602,21 @@ in
             # The subscription ends when sway restarts; Waybar then reruns it.
             restart-interval = 5;
           };
+          "custom/notification" = {
+            escape = true;
+            exec = "${swayncClient} --subscribe-waybar";
+            format = "{icon}";
+            format-icons = {
+              dnd-none = "󰂛";
+              dnd-notification = "󰂛";
+              none = "󰂜";
+              notification = "󰂚";
+            };
+            on-click = "${swayncClient} --toggle-panel --skip-wait";
+            on-click-right = "${swayncClient} --toggle-dnd --skip-wait";
+            return-type = "json";
+            tooltip = false;
+          };
           "custom/power" = {
             exec = "${powerBlock}";
             interval = 30;
@@ -626,6 +642,7 @@ in
             "custom/power"
             "power-profiles-daemon"
             "clock"
+            "custom/notification"
             "tray"
           ];
           network = {
@@ -698,6 +715,7 @@ in
       #custom-power,
       #custom-workspaces,
       #power-profiles-daemon,
+      #custom-notification,
       #clock {
         margin: ${toString statusStyle.marginVertical}px ${toString statusStyle.marginHorizontal}px;
         padding: 0 ${toString statusStyle.paddingHorizontal}px;
@@ -712,6 +730,8 @@ in
       #power-profiles-daemon { color: ${c.power}; }
       #power-profiles-daemon.performance { color: ${c.batLow}; }
       #clock { color: ${c.fg}; }
+      #custom-notification.notification,
+      #custom-notification.dnd-notification { color: ${c.batLow}; }
       #custom-workspaces { margin-left: 4px; }
     '';
     systemd.enable = true;

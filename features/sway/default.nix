@@ -14,7 +14,6 @@
     swayidle
     clipman
     i3blocks
-    mako
     libnotify
   ];
   programs.hyprlock = {

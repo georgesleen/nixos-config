@@ -43,7 +43,8 @@ resets branch `auto-update` in the worktree `~/.cache/nixos-prebuild` to local
 A notification offers "Switch now" (merge `auto-update` into `main` and
 switch), "What changed" and "Remind me in 4 hours"; a failed prebuild offers
 the log and a retry. A weekly `firmware-check` timer offers pending fwupd
-updates the same way. Click a notification to choose an action. Fork
+updates the same way. Each notification shows its actions as buttons, and one
+that is missed stays in the notification center (waybar bell or `Mod+n`). Fork
 synchronization stays manual.
 
 ### Retained builds
