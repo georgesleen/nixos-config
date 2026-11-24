@@ -18,7 +18,6 @@ in
       control-center-margin-right = 4;
       control-center-width = 420;
       notification-window-width = 420;
-      notification-2fa-action = false;
       # Seconds; 0 never expires.
       timeout-low = 5;
       timeout = 20;
