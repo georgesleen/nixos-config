@@ -24,6 +24,11 @@ in
     btrfs-list
     btrfs-heatmap
   ];
+  # Monthly checksum scrub of the root filesystem; one mount covers every subvolume on it.
+  services.btrfs.autoScrub = {
+    enable = true;
+    fileSystems = [ "/" ];
+  };
   services.snapper = {
     configs = {
       home = {

@@ -119,6 +119,7 @@ in
   };
   # Keep only each profile's current generation; known-good is a separate profile.
   nix.gc.options = "--delete-old";
+  nix.optimise.automatic = true;
   nix.settings = {
     experimental-features = [
       "nix-command"
@@ -176,6 +177,11 @@ in
   services.openssh.enable = true;
   # Services
   services.printing.enable = true;
+  # mDNS: network printer discovery and `.local` name resolution.
+  services.avahi = {
+    enable = true;
+    nssmdns4 = true;
+  };
   services.qemuGuest.enable = true;
   # useRoutingFeatures = "client" fixes reverse-path filtering, needed if
   # subnet routes from the gs-pi4 router are ever accepted. Route acceptance
