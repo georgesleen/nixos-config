@@ -57,7 +57,7 @@ in
         border-color: ${c.urgent};
       }
       .notification-row .notification-background .notification .notification-default-action .notification-content .text-box .summary {
-        color: ${c.accent};
+        color: ${c.fg};
       }
 
       .notification-action > button,
