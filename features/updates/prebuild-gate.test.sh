@@ -7,6 +7,8 @@ script="${1:?usage: prebuild-gate.test.sh <script> <lib>}"
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 export PREBUILD_SYSFS="$fixture"
+export PREBUILD_NOW=1000000000
+day=86400
 ps="$fixture/class/power_supply"
 mkdir -p "$ps/ACAD" "$ps/BAT1" "$ps/ucsi-source-psy-USBC000:001"
 echo Mains > "$ps/ACAD/type"
@@ -30,6 +32,12 @@ echo 0 > "$ps/ACAD/online"
 # Battery and USB-C source entries report online; only a Mains supply counts.
 check_eq "battery skips even on home Wi-Fi" "skip-battery" "$(g 4 full)"
 check_eq "battery wins over a metered link" "skip-battery" "$(g 1 full)"
+
+echo 1 > "$ps/ACAD/online"
+check_eq "a prebuild 6 days ago skips" "skip-recent" "$(g 4 full $((1000000000 - 6 * day)))"
+check_eq "a prebuild 7 days ago runs" "run" "$(g 4 full $((1000000000 - 7 * day)))"
+check_eq "a recent prebuild wins over battery" "skip-recent" "$(g 4 full $((1000000000 - day)))"
+check_eq "a garbled stamp counts as never" "run" "$(g 4 full garbage)"
 
 rm "$ps/ACAD/online"
 check_eq "an unreadable mains supply skips" "skip-battery" "$(g 4 full)"

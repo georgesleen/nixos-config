@@ -22,6 +22,11 @@
       "urgency=normal" = {
         default-timeout = 20000;
       };
+
+      # Clicking a notification with actions opens a menu of them.
+      "actionable=true" = {
+        on-button-left = "exec makoctl menu -n \"$id\" fuzzel --dmenu --prompt 'Action: '";
+      };
     };
   };
 }

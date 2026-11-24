@@ -35,12 +35,15 @@ build the local host with its retained-build target, activate it, and check
 service health and the systemd ordering graph. Updating the shared lock file
 does not deploy remote hosts or flash router images.
 
-The laptops prebuild the input update every night at 03:00
-(`nightly-prebuild` user timer). The job runs only on mains power over a full,
-unmetered connection. It resets branch `auto-update` in the worktree
-`~/.cache/nixos-prebuild` to local `main`, then commits `nix flake update`
-there and runs `make build-<host> test`. A notification reports the result. To
-apply it, run `git merge auto-update`, then build and switch as usual. Fork
+The laptops prebuild the input update once a week (`system-prebuild` user
+timer, `features/updates`). A daily 03:00 attempt runs only when the last
+success is a week old, on mains power, over a full, unmetered connection. It
+resets branch `auto-update` in the worktree `~/.cache/nixos-prebuild` to local
+`main`, then commits `nix flake update` there and runs `make build-<host> test`.
+A notification offers "Switch now" (merge `auto-update` into `main` and
+switch), "What changed" and "Remind me in 4 hours"; a failed prebuild offers
+the log and a retry. A weekly `firmware-check` timer offers pending fwupd
+updates the same way. Click a notification to choose an action. Fork
 synchronization stays manual.
 
 ### Retained builds

@@ -52,7 +52,7 @@
     "librepods"
     "mako"
     "wluma"
-    "nightly-prebuild"
+    "updates"
     "swayidle"
     "udiskie"
     "vscode"
