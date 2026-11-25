@@ -35,6 +35,7 @@
     "known-good-boot"
     "flipper-zero"
     "gpib"
+    "iphone-tether"
     "home-backup"
     "taildrop"
     "usb-microscope"

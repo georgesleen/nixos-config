@@ -67,7 +67,6 @@ in
   '';
   # Host-specific packages
   environment.systemPackages = with pkgs; [
-    libimobiledevice
     gnome-network-displays
     vulkan-tools
     garbageCollect
@@ -98,25 +97,6 @@ in
     "100.111.59.110" = [ "gs-server" ];
   };
   networking.networkmanager.enable = true;
-  # USB iPhone tethering ranks below Ethernet and Wi-Fi and adds no IPv6 default route.
-  networking.networkmanager.ensureProfiles.profiles.iphone-usb = {
-    connection = {
-      id = "iphone-usb";
-      type = "ethernet";
-      autoconnect-priority = 10;
-      # NMMetered: 1 is yes.
-      metered = 1;
-    };
-    match.driver = "ipheth";
-    ipv4 = {
-      method = "auto";
-      route-metric = 700;
-    };
-    ipv6 = {
-      method = "auto";
-      never-default = true;
-    };
-  };
   # Keep only each profile's current generation; known-good is a separate profile.
   nix.gc.options = "--delete-old";
   nix.optimise.automatic = true;

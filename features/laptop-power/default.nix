@@ -41,8 +41,6 @@
     };
   };
   services.upower.criticalPowerAction = "Hibernate";
-  # iPhone tethering.
-  services.usbmuxd.enable = true;
   # Lock desktop sessions before suspend/hibernate. Done via a dedicated
   # sleep hook (not powerManagement.powerDownCommands) so it doesn't also
   # fire on shutdown, where D-Bus is gone and loginctl fails.
@@ -52,10 +50,6 @@
     script = "${pkgs.systemd}/bin/loginctl lock-sessions";
     serviceConfig.Type = "oneshot";
     wantedBy = [ "sleep.target" ];
-  };
-  systemd.services.usbmuxd.serviceConfig = {
-    KillMode = "mixed";
-    TimeoutStopSec = "10s";
   };
   # upower's own charge-limit feature, when its state file reads `1`, rewrites
   # the sysfs thresholds to its 75/80 defaults at startup, after tlp.service.
