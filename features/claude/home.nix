@@ -149,85 +149,98 @@ let
   '';
 in
 {
-  home.file.".claude/settings.json".text = builtins.toJSON {
-    agentPushNotifEnabled = true;
-    attribution = {
-      commit = "";
-      pr = "";
-    };
-    cleanupPeriodDays = 36500;
-    editorMode = "vim";
-    enabledPlugins = {
-      # LSPs
-      "clangd-lsp@claude-plugins-official" = true;
-      "code-review@claude-plugins-official" = true;
-      # Workflow
-      "commit-commands@claude-plugins-official" = true;
-      # MCP servers
-      "context7@claude-plugins-official" = true;
-      "csharp-lsp@claude-plugins-official" = true;
-      "gopls-lsp@claude-plugins-official" = true;
-      "hookify@claude-plugins-official" = true;
-      "jdtls-lsp@claude-plugins-official" = true;
-      "kotlin-lsp@claude-plugins-official" = true;
-      "lua-lsp@claude-plugins-official" = true;
-      "php-lsp@claude-plugins-official" = true;
-      # Disabled:
-      "playwright@claude-plugins-official" = false;
-      "pr-review-toolkit@claude-plugins-official" = true;
-      "pyright-lsp@claude-plugins-official" = true;
-      "ruby-lsp@claude-plugins-official" = true;
-      "rust-analyzer-lsp@claude-plugins-official" = true;
-      "swift-lsp@claude-plugins-official" = true;
-      "typescript-lsp@claude-plugins-official" = true;
-    };
-    env.CLAUDE_CODE_SCROLL_SPEED = "4";
-    hooks = {
-      PostToolUse = [
-        {
-          hooks = [
-            {
-              command = "${debugHook}";
-              type = "command";
-            }
+  # Nix keys override; keys Nix does not set stay writable by Claude Code.
+  home.activation.claudeSettings =
+    let
+      nixSettings = pkgs.writeText "claude-settings.json" (
+        builtins.toJSON {
+          agentPushNotifEnabled = true;
+          attribution = {
+            commit = "";
+            pr = "";
+          };
+          cleanupPeriodDays = 36500;
+          editorMode = "vim";
+          enabledPlugins = {
+            # LSPs
+            "clangd-lsp@claude-plugins-official" = true;
+            "code-review@claude-plugins-official" = true;
+            # Workflow
+            "commit-commands@claude-plugins-official" = true;
+            # MCP servers
+            "context7@claude-plugins-official" = true;
+            "csharp-lsp@claude-plugins-official" = true;
+            "gopls-lsp@claude-plugins-official" = true;
+            "hookify@claude-plugins-official" = true;
+            "jdtls-lsp@claude-plugins-official" = true;
+            "kotlin-lsp@claude-plugins-official" = true;
+            "lua-lsp@claude-plugins-official" = true;
+            "php-lsp@claude-plugins-official" = true;
+            # Disabled:
+            "playwright@claude-plugins-official" = false;
+            "pr-review-toolkit@claude-plugins-official" = true;
+            "pyright-lsp@claude-plugins-official" = true;
+            "ruby-lsp@claude-plugins-official" = true;
+            "rust-analyzer-lsp@claude-plugins-official" = true;
+            "swift-lsp@claude-plugins-official" = true;
+            "typescript-lsp@claude-plugins-official" = true;
+          };
+          env.CLAUDE_CODE_SCROLL_SPEED = "4";
+          hooks = {
+            PostToolUse = [
+              {
+                hooks = [
+                  {
+                    command = "${debugHook}";
+                    type = "command";
+                  }
+                ];
+                matcher = "Bash";
+              }
+            ];
+            PreToolUse = [
+              {
+                hooks = [
+                  {
+                    command = "${secretsHook}";
+                    type = "command";
+                  }
+                ];
+                matcher = "Bash";
+              }
+            ];
+          };
+          # Tokens; compaction fires a summary buffer below this.
+          autoCompactWindow = 400000;
+          mcpServers = import ./mcp-servers.nix { inherit pkgs; };
+          model = "claude-opus-5-5";
+          permissions.deny = [
+            # Second layer, covering the Read tool; the Bash side is the secretsHook.
+            "Read(/run/secrets/**)"
+            "Read(/run/secrets.d/**)"
+            # Sensitive credential files
+            "Read(**/.env)"
+            "Read(**/.env.*)"
+            "Read(~/.ssh/*)"
+            "Read(~/.gnupg/**)"
           ];
-          matcher = "Bash";
+          remoteControlAtStartup = false;
+          respectGitignore = false;
+          skipAutoPermissionPrompt = true;
+          statusLine = {
+            command = "${statusLine}";
+            type = "command";
+          };
         }
-      ];
-      PreToolUse = [
-        {
-          hooks = [
-            {
-              command = "${secretsHook}";
-              type = "command";
-            }
-          ];
-          matcher = "Bash";
-        }
-      ];
-    };
-    # Tokens; compaction fires a summary buffer below this.
-    autoCompactWindow = 400000;
-    mcpServers = import ./mcp-servers.nix { inherit pkgs; };
-    model = "claude-opus-5-5";
-    permissions.deny = [
-      # Second layer, covering the Read tool; the Bash side is the secretsHook.
-      "Read(/run/secrets/**)"
-      "Read(/run/secrets.d/**)"
-      # Sensitive credential files
-      "Read(**/.env)"
-      "Read(**/.env.*)"
-      "Read(~/.ssh/*)"
-      "Read(~/.gnupg/**)"
-    ];
-    remoteControlAtStartup = false;
-    respectGitignore = false;
-    skipAutoPermissionPrompt = true;
-    statusLine = {
-      command = "${statusLine}";
-      type = "command";
-    };
-  };
+      );
+    in
+    lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      f="$HOME/.claude/settings.json"
+      cur='{}'
+      [ -f "$f" ] && [ ! -L "$f" ] && cur=$(cat "$f")
+      printf '%s' "$cur" | ${pkgs.jq}/bin/jq -s '.[0] * .[1]' - ${nixSettings} > "$f.tmp"
+      run mv -f "$f.tmp" "$f"
+    '';
 
   # Each skill under ./skills is a self-contained module:
   imports = [
