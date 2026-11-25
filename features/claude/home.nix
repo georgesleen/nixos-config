@@ -150,6 +150,7 @@ let
 in
 {
   home.file.".claude/settings.json".text = builtins.toJSON {
+    effortLevel = "medium";
     agentPushNotifEnabled = true;
     attribution = {
       commit = "";
