@@ -5,6 +5,9 @@
   ...
 }:
 let
+  firefoxNewWindow = pkgs.writeShellScript "firefox-new-window" ''
+    exec firefox --new-window "$@"
+  '';
   helixDapVars = inputs.helix-test-debug.packages.${pkgs.stdenv.hostPlatform.system}.helix-dap-vars;
   steelwoolPackage = inputs.steelwool.packages.${pkgs.stdenv.hostPlatform.system}.default;
   steelwool =
@@ -94,6 +97,7 @@ in
           language-servers = [
             "harper"
             "marksman"
+            "mpls"
           ];
           name = "markdown";
         }
@@ -337,6 +341,17 @@ in
         };
         marksman = {
           command = "marksman";
+        };
+        mpls = {
+          args = [
+            "--browser"
+            "${firefoxNewWindow}"
+            "--enable-emoji"
+            "--enable-footnotes"
+            "--theme"
+            "dark"
+          ];
+          command = "mpls";
         };
         nil = {
           command = "nil";

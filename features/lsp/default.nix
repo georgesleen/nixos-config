@@ -51,6 +51,7 @@
 
     # markdown
     marksman
+    mpls
     prettier
 
     # openscad
