@@ -3,7 +3,7 @@
 let
   lib = pkgs.lib;
   style = import ../waybar/status-style.nix;
-  modules = builtins.filter (name: name != "tray") bar.modules-right;
+  modules = import ./lock-modules.nix bar;
   moduleCommand =
     name:
     let

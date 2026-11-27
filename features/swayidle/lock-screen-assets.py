@@ -7,6 +7,8 @@ import shlex
 import subprocess
 import sys
 
+# Seconds the status bar may take to render before the lock goes up without it.
+BAR_TIMEOUT = 10
 
 def wallpaper_images():
     try:
@@ -138,7 +140,11 @@ def main():
         if key not in bars:
             bar_image = runtime / f"bar-{len(bars)}.png"
             command = [renderer, str(width), str(bar_image), str(key[1])]
-            subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+            try:
+                subprocess.run(command, check=True, stdout=subprocess.DEVNULL, timeout=BAR_TIMEOUT)
+            except (subprocess.SubprocessError, OSError) as error:
+                print(f"Lock bar unavailable: {error}", file=sys.stderr)
+                break
             bars[key] = (bar_image, command)
         bar_image, command = bars[key]
         configuration += (
