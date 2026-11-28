@@ -140,7 +140,8 @@ in
   services.greetd = {
     enable = true;
     settings.default_session = {
-      command = "${pkgs.tuigreet}/bin/tuigreet --time --remember --cmd sway";
+      # Sends sway's info-level log to the journal (`journalctl --user -t sway`).
+      command = "${pkgs.tuigreet}/bin/tuigreet --time --remember --cmd '${pkgs.systemd}/bin/systemd-cat --identifier=sway sway --verbose'";
       user = "greeter";
     };
   };
