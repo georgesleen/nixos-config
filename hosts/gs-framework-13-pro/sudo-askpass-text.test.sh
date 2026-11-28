@@ -6,19 +6,23 @@ source "$2"
 text() { bash "$script" "$@"; }
 
 check_eq 'plain command is shown after the header' \
-  $'Run as root:\n\n<tt>sudo nixos-rebuild switch</tt>\n\n[sudo] password' \
+  $'Run as root:\n\nsudo nixos-rebuild switch\n\n[sudo] password' \
   "$(printf 'sudo\0nixos-rebuild\0switch\0' | text '[sudo] password')"
 
-check_eq 'arguments with spaces stay quoted' \
-  $'Run as root:\n\n<tt>sudo bash -c echo\\ hi</tt>\n\nPassword:' \
-  "$(printf 'sudo\0bash\0-c\0echo hi\0' | text)"
+check_eq 'arguments with spaces and quotes are single-quoted' \
+  $'Run as root:\n\nsudo bash -c \'echo "it\'\\\\\'\'s"\' \'\'\n\nPassword:' \
+  "$(printf 'sudo\0bash\0-c\0echo "it'"'"'s"\0\0' | text)"
 
-check_eq 'markup characters are escaped' \
-  $'Run as root:\n\n<tt>sudo sh -c a\\ \\&gt;\\ b\\ \\&amp;\\&amp;\\ \\&lt;c</tt>\n\nPassword:' \
-  "$(printf 'sudo\0sh\0-c\0a > b && <c\0' | text)"
+check_eq 'backslashes are doubled for zenity' \
+  $'Run as root:\n\nsudo printf \'a\\\\nb\'\n\nPassword:' \
+  "$(printf 'sudo\0printf\0a\\nb\0' | text)"
+
+check_eq 'long commands wrap at spaces' \
+  $'Run as root:\n\nsudo aaaa\nbbbb cc\n\nPassword:' \
+  "$(printf 'sudo\0aaaa\0bbbb\0cc\0' | WIDTH=9 text)"
 
 check_eq 'no command line falls back to the prompt' \
-  'Enter &lt;password&gt;' \
-  "$(printf '' | text 'Enter <password>')"
+  'Enter password' \
+  "$(printf '' | text 'Enter password')"
 
 finish
