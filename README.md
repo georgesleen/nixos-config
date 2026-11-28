@@ -90,12 +90,9 @@ sudo nix-clean
 through unchanged, so `sudo nix-clean --dry-run` does not prune profile
 generations. Its distinct name avoids being shadowed by Nix development shells.
 
-For non-interactive commands, `sudo-notify <command> [arguments...]` runs the
-command through `pkexec`, so the polkit dialog names it before authentication.
-Each command prompts, and absolute paths are required.
-
-Sudo without a terminal uses a masked GTK password dialog instead of fuzzel;
-terminal sudo keeps its normal prompt. On the Framework, the password dialog
+Sudo without a terminal uses a masked GTK password dialog instead of fuzzel. The
+dialog shows the exact command sudo will run; terminal sudo keeps its normal
+prompt. On the Framework, the password dialog
 cancels after five minutes without a submission; this timeout does not limit
 the authenticated command's runtime.
 

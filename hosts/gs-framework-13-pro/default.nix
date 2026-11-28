@@ -7,21 +7,21 @@
 }:
 let
   sudoPasswordTimeout = "5m";
-  # GTK password dialog for sudo without a controlling terminal.
+  sudoAskpassText = pkgs.writeShellScript "sudo-askpass-text" (
+    builtins.readFile ./sudo-askpass-text.sh
+  );
+  # GTK password dialog for sudo without a controlling terminal; shows the command.
   sudoAskpass = pkgs.writeShellScript "gtk-sudo-askpass" ''
     # sway's portal config disables Inhibit, which GTK 4 probes and warns about.
     export GDK_DEBUG=no-portals
-    exec ${pkgs.coreutils}/bin/timeout --foreground ${sudoPasswordTimeout} ${pkgs.zenity}/bin/zenity --password --title="sudo authentication" --text="''${1:-Authentication is required.}" </dev/null
+    text=$(${sudoAskpassText} "''${1-}" </proc/$PPID/cmdline)
+    exec ${pkgs.coreutils}/bin/timeout --foreground ${sudoPasswordTimeout} ${pkgs.zenity}/bin/zenity --password --title="sudo authentication" --text="$text" </dev/null
   '';
   garbageCollect = pkgs.writeShellScriptBin "nix-clean" ''
     if [ "$#" -eq 0 ]; then
       set -- --delete-old
     fi
     exec ${config.nix.package}/bin/nix-collect-garbage "$@"
-  '';
-  # Polkit names the command in its authentication dialog.
-  sudoNotify = pkgs.writeShellScriptBin "sudo-notify" ''
-    exec /run/wrappers/bin/pkexec "$@"
   '';
 in
 {
@@ -70,7 +70,6 @@ in
     gnome-network-displays
     vulkan-tools
     garbageCollect
-    sudoNotify
   ];
   # Xe3 iGPU VA-API decode via the iHD driver. Without it the only VA backends
   # are Gallium stubs, so Firefox (desktop.nix prefs) and the Steam Remote Play

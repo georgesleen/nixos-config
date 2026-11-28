@@ -18,8 +18,8 @@ make test                                    # every check (see Tests)
 pops a desktop password prompt, so it interrupts George. Reach for the
 non-root path first (`nixos-rebuild build`, `nix build`, plain reads); use
 `sudo` only when activation truly requires it (`switch`), and batch such work
-to minimise prompts. Non-interactive root commands go through `sudo-notify`
-(see `hosts/gs-framework-13-pro/NOTES.md`).
+to minimise prompts. Ttyless `sudo` shows the command in a GTK dialog that
+cancels after five minutes (see `hosts/gs-framework-13-pro/NOTES.md`).
 
 For long builds (e.g. SD card images), `inhibit-sleep` / `resume-sleep` hold
 and release a logind inhibitor (`features/bashrc/home.nix`).
