@@ -81,8 +81,8 @@ let
   darkList = lib.concatMapStringsSep " " (w: "\"${w.dark}\"") wallpapers;
 
   # Apply the wallpaper for the current darkman mode. With --next, advance the
-  # rotation index first; without it, re-render the current index in place
-  # (used by the darkman light/dark hooks).
+  # rotation index and fade; without it, re-render the current index in place
+  # (used by the darkman light/dark hooks and display changes).
   wallpaperApply = pkgs.writeShellApplication {
     name = "wallpaper-apply";
     runtimeInputs = [
@@ -98,8 +98,10 @@ let
 
       index=-1
       [ -f "$state" ] && index=$(< "$state")
+      transition=none
       if [ "''${1:-}" = "--next" ]; then
         index=$(( (index + 1) % count ))
+        transition=fade
       else
         [ "$index" -lt 0 ] && index=0
         index=$(( index % count ))
@@ -112,8 +114,9 @@ let
         img="''${dark[$index]}"
       fi
 
+      # awww's fill colour is RRGGBBAA.
       padding=$(magick "$img" -colorspace sRGB -alpha off -depth 8 -format '%[hex:p{0,0}]' info:)
-      awww img "$img" --resize fit --fill-color "$padding" --transition-type fade --transition-duration 2
+      awww img "$img" --resize fit --fill-color "$padding"ff --transition-type "$transition" --transition-duration 2
       printf '%d' "$index" > "$state"
     '';
   };
