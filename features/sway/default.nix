@@ -1,6 +1,6 @@
 # System-level Sway/Wayland configuration
 
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 {
   environment.sessionVariables = {
@@ -20,6 +20,8 @@
     enable = true;
     package = import ../../pkgs/hyprlock { inherit pkgs; };
   };
+  # programs.hyprlock forces hypridle on, which drags in Hyprland; swayidle drives locking.
+  services.hypridle.enable = lib.mkForce false;
   programs.sway = {
     enable = true;
     extraPackages = with pkgs; [ swaybg ];
