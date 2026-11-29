@@ -50,12 +50,11 @@ check_eq "swap moves the laptop back to the left" \
 check_exit "swap needs both outputs on" 1 \
   sh -c "printf '%s' '$closed' | sh '$script' swap"
 
-check_eq "docked layout splits workspaces" "split DP-6" "$(run layout "$docked")"
-check_eq "a mirror keeps every workspace on the panel" "all-internal" \
-  "$(printf '%s' "$docked" | MIRROR=1 sh "$script" layout)"
-check_eq "lid shut puts every workspace on the external" "all-external DP-6" "$(run layout "$closed")"
-check_eq "an inactive external keeps workspaces internal" "all-internal" "$(run layout "$ext_off")"
-check_eq "undocked keeps workspaces internal" "all-internal" "$(run layout "$solo")"
-check_exit "no active output gives no layout" 1 \
-  sh -c "printf '%s' '[]' | sh '$script' layout"
+# "External only" then unplug: sway lists only the panel, switched off.
+unplugged='[{"name":"eDP-1","active":false,"rect":{"x":0}}]'
+check_eq "heal turns the panel back on after the external leaves" \
+'-d DISABLED eDP-1
+-d DISABLED !^(DP|HDMI)-' "$(run heal "$unplugged")"
+check_eq "heal leaves a connected external's choice alone" "" "$(run heal "$closed")"
+check_eq "heal leaves an Internal only choice alone" "" "$(run heal "$ext_off")"
 finish

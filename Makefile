@@ -1,7 +1,7 @@
 # Build-only host closures, OpenWrt images, and shell unit tests.
 SHELL := bash
 .ONESHELL:
-.PHONY: check-boot-order gs-openwrt-one gs-openwrt-one-flash gs-pi1-parents test
+.PHONY: check-boot-order smoke-displays gs-openwrt-one gs-openwrt-one-flash gs-pi1-parents test
 
 ROOT    := $(patsubst %/,%,$(dir $(realpath $(firstword $(MAKEFILE_LIST)))))
 NIXOS_HOSTS := gs-framework-13-pro gs-server gs-pi4
@@ -30,6 +30,10 @@ $(NIXOS_BUILD_TARGETS): build-%:
 # cycle by deleting an arbitrary job, and on gs-pi4 it picked dbus-broker and
 # local-fs.target, so the host booted with no network and no drive.
 #   make check-boot-order HOST=george-sleen@192.168.10.219
+# Exercises every display mode against the live sway session on a virtual screen.
+smoke-displays:
+	bash features/way-displays/smoke.sh
+
 check-boot-order:
 	@test -n "$(HOST)" || { echo "usage: make check-boot-order HOST=<user@host>"; exit 2; }
 	set -o pipefail

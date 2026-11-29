@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }:
@@ -10,15 +11,23 @@ let
   systemctl = "${pkgs.systemd}/bin/systemctl";
   notify = "${pkgs.libnotify}/bin/notify-send";
 
+  jq = "${pkgs.jq}/bin/jq";
+
   # Decision scripts with fixture tests; see `make test`.
   displayMode = pkgs.writeShellScript "display-mode" ''
-    export JQ="${pkgs.jq}/bin/jq"
+    export JQ="${jq}"
     ${builtins.readFile ./display-mode.sh}
   '';
-  workspacePlan = pkgs.writeShellScript "workspace-plan" ''
-    export JQ="${pkgs.jq}/bin/jq"
-    PATH="${pkgs.gnugrep}/bin:${pkgs.coreutils}/bin:$PATH"
-    ${builtins.readFile ./workspace-plan.sh}
+  strayWorkspace = pkgs.writeShellScript "stray-workspace" ''
+    export JQ="${jq}"
+    ${builtins.readFile ./stray-workspace.sh}
+  '';
+
+  # The panel and the way-displays pattern for externals; env overrides them.
+  names = ''
+    INTERNAL="''${INTERNAL:-eDP-1}"
+    EXTERNAL="''${EXTERNAL:-!^(DP|HDMI)-}"
+    export INTERNAL EXTERNAL
   '';
 
   lidClosed = ''
@@ -32,32 +41,38 @@ let
     set -f
     while IFS= read -r args; do ${wayDisplays} $args >/dev/null || true; done
   '';
+  # Runs one swaymsg command per stdin line.
+  swayLines = pkgs.writeShellScript "sway-apply" ''
+    while IFS= read -r c; do ${swaymsg} "$c" >/dev/null || true; done
+  '';
+  # Prints the command that refocuses the focused workspace.
+  focusedCmd = ''
+    ${swaymsg} -t get_workspaces | ${jq} -r '.[] | select(.focused)
+      | if .num >= 1 then "workspace number \(.num)" else "workspace \"\(.name)\"" end'
+  '';
 
   # Transient unit name for the Duplicate wl-mirror.
   mirrorUnit = "display-mirror";
   # Workspace that holds the wl-mirror window on the external. Numbered 0 because
   # swaysome reads every workspace number as unsigned and aborts on the -1 sway
-  # reports for a bare name, which killed every group/slot key during Duplicate.
-  # 0 is outside the 1-99 range workspace-plan.sh places, and the Waybar
-  # workspace strip shows it as `mirror`.
+  # reports for a bare name; the Waybar workspace strip shows it as `mirror`.
   mirrorWorkspace = "0:mirror";
+  # Numbers of the workspaces Duplicate moved from the external to the panel.
+  mirrorMoved = "\${XDG_RUNTIME_DIR}/display-mirror-moved";
 
-  # Re-pins workspaces to the active outputs and refreshes the wallpaper.
-  displayChanged = pkgs.writeShellScript "display-changed" ''
-    set -eu
-    MIRROR=0
-    ${systemctl} --user is-active --quiet ${mirrorUnit} && MIRROR=1
-    export MIRROR
-    # Keeps the cursor on the panel while the external shows its mirror.
-    region='*'
-    [ "$MIRROR" = 1 ] && region=eDP-1
-    for t in pointer touchpad; do
-      ${swaymsg} "input type:$t map_to_output $region" >/dev/null
-    done
-    layout=$(${swaymsg} -t get_outputs | ${displayMode} layout) || exit 0
-    set -- $layout
-    ${swaymsg} -t get_workspaces | ${workspacePlan} "$1" "''${2-}" \
-      | while IFS= read -r c; do ${swaymsg} "$c" >/dev/null; done
+  # Turns the panel back on after an unplug, ends a mirror that lost a side,
+  # names stray workspaces and refreshes the wallpaper.
+  displayHeal = pkgs.writeShellScript "display-heal" ''
+    set -u
+    ${names}
+    outputs=$(${swaymsg} -t get_outputs)
+    printf '%s' "$outputs" | ${displayMode} heal | ${applyLines}
+    if ${systemctl} --user is-active --quiet ${mirrorUnit} \
+      && ! printf '%s' "$outputs" | ${jq} -e --arg i "$INTERNAL" \
+        '[.[] | select(.active)] | any(.name == $i) and any(.name != $i)' >/dev/null; then
+      ${systemctl} --user stop ${mirrorUnit}
+    fi
+    ${swaymsg} -t get_workspaces | ${strayWorkspace} | ${swayLines}
     ${systemctl} --user restart wallpaper-refresh.service
   '';
 
@@ -68,16 +83,91 @@ let
     esac
   '';
 
-  # Queues display-changed on every sway output event.
+  # Runs display-heal after each burst of sway output events, so a run always
+  # follows the last event.
   outputEvents = pkgs.writeShellScript "display-events" ''
-    ${swaymsg} -t subscribe -m '["output"]' \
-      | while IFS= read -r _; do ${systemctl} --user start --no-block display-changed.service; done
+    ${swaymsg} -t subscribe -m '["output"]' | while IFS= read -r _; do
+      while IFS= read -r -t 0.3 _; do :; done
+      ${displayHeal}
+    done
   '';
 
-  # Windows-style display picker (Win+P).
-  modePicker = pkgs.writeShellScript "display-mode-picker" ''
+  # Ends Duplicate on external output `$1`: undoes what mirrorStart changed.
+  mirrorStop = pkgs.writeShellScript "display-mirror-stop" ''
     set -u
-    choice=$(printf 'Extend\nDuplicate\nInternal only\nExternal only\n' \
+    ${names}
+    ext="$1"
+    for t in pointer touchpad; do
+      ${swaymsg} "input type:$t map_to_output *" >/dev/null
+    done
+    touch "${mirrorMoved}"
+    if ${swaymsg} -t get_outputs | ${jq} -e --arg e "$ext" 'any(.[]; .name == $e and .active)' >/dev/null; then
+      back=$(${focusedCmd})
+      while IFS= read -r n; do
+        ${swaymsg} "workspace number $n; move workspace to output \"$ext\"" >/dev/null
+      done < "${mirrorMoved}"
+      ${swaymsg} -t get_workspaces | ${strayWorkspace} --mirror | ${swayLines}
+      ${swaymsg} "$back" >/dev/null
+    fi
+    rm -f "${mirrorMoved}"
+  '';
+
+  # Starts Duplicate on external output `$1`: wl-mirror fullscreen on
+  # `0:mirror`, the external's other workspaces on the panel, pointers kept on
+  # the panel. Stopping the unit runs mirrorStop.
+  mirrorStart = pkgs.writeShellScript "display-mirror-start" ''
+    set -u
+    ${names}
+    ext="$1"
+    # Runs the command in "$@" every 0.1 s until it succeeds; fails after 5 s.
+    poll() {
+      for _ in $(${pkgs.coreutils}/bin/seq 50); do
+        "$@" && return 0
+        ${pkgs.coreutils}/bin/sleep 0.1
+      done
+      return 1
+    }
+    both_active() {
+      ${swaymsg} -t get_outputs | ${jq} -e --arg i "$INTERNAL" --arg e "$ext" \
+        'any(.[]; .name == $i and .active) and any(.[]; .name == $e and .active)' >/dev/null
+    }
+    mirror_mapped() {
+      ${swaymsg} -t get_tree | ${jq} -e \
+        'any(.. | objects; .app_id? == "at.yrlf.wl_mirror")' >/dev/null
+    }
+    fail() {
+      ${notify} -t 2500 -u critical "Display mode" "Duplicate: $1"
+      ${systemctl} --user stop ${mirrorUnit} 2>/dev/null
+      exit 1
+    }
+    poll both_active || fail "$ext did not turn on"
+    back=$(${focusedCmd})
+    : > "${mirrorMoved}"
+    # wl-mirror maps onto the active workspace of its fullscreen output.
+    ${swaymsg} "workspace ${mirrorWorkspace} output \"$ext\"; workspace ${mirrorWorkspace}" >/dev/null
+    ${pkgs.systemd}/bin/systemd-run --user --collect --quiet --unit=${mirrorUnit} \
+      --setenv=INTERNAL="$INTERNAL" --setenv=EXTERNAL="$EXTERNAL" \
+      -p "ExecStopPost=${mirrorStop} $ext" \
+      ${pkgs.wl-mirror}/bin/wl-mirror --fullscreen-output "$ext" "$INTERNAL" \
+      || fail "wl-mirror did not start"
+    poll mirror_mapped || fail "the wl-mirror window did not appear"
+    ${swaymsg} -t get_workspaces \
+      | ${jq} -r --arg e "$ext" '.[] | select(.output == $e and .num >= 1) | .num' > "${mirrorMoved}"
+    while IFS= read -r n; do
+      ${swaymsg} "workspace number $n; move workspace to output \"$INTERNAL\"" >/dev/null
+    done < "${mirrorMoved}"
+    for t in pointer touchpad; do
+      ${swaymsg} "input type:$t map_to_output \"$INTERNAL\"" >/dev/null
+    done
+    ${swaymsg} "$back" >/dev/null
+  '';
+
+  # Windows-style display picker (Win+P); `$1` picks a choice without fuzzel.
+  modePicker = pkgs.writeShellScriptBin "display-mode-picker" ''
+    set -u
+    ${names}
+    choice="''${1-}"
+    [ -n "$choice" ] || choice=$(printf 'Extend\nDuplicate\nInternal only\nExternal only\n' \
       | ${pkgs.fuzzel}/bin/fuzzel --dmenu --prompt 'Display: ') || exit 0
     case "$choice" in
       "Extend") mode=extend ;;
@@ -95,17 +185,15 @@ let
     ${systemctl} --user stop ${mirrorUnit} 2>/dev/null || true
     printf '%s\n' "$plan" | ${applyLines}
     if [ "$mode" = duplicate ]; then
-      ext=$(printf '%s' "$outputs" | ${pkgs.jq}/bin/jq -r '[.[] | select(.name != "eDP-1")][0].name')
-      ${swaymsg} "workspace ${mirrorWorkspace} output \"$ext\"" >/dev/null
-      ${pkgs.systemd}/bin/systemd-run --user --collect --unit=${mirrorUnit} \
-        ${pkgs.wl-mirror}/bin/wl-mirror --fullscreen-output "$ext" eDP-1
+      ext=$(printf '%s' "$outputs" | ${jq} -r --arg i "$INTERNAL" '[.[] | select(.name != $i)][0].name')
+      ${mirrorStart} "$ext" || exit 0
     fi
-    ${systemctl} --user start --no-block display-changed.service
     ${notify} -t 1500 "Display mode" "$choice"
   '';
 
   # Swaps which side of the external the laptop sits on.
   swapSides = pkgs.writeShellScript "swap-monitor-sides" ''
+    ${names}
     if ! plan=$(${swaymsg} -t get_outputs | ${displayMode} swap 2>&1); then
       ${notify} -t 2500 "Monitor swap" "$plan"
       exit 0
@@ -114,6 +202,8 @@ let
   '';
 in
 {
+  home.packages = [ modePicker ];
+
   services.way-displays = {
     enable = true;
     settings = {
@@ -152,14 +242,6 @@ in
     systemdTarget = "sway-session.target";
   };
 
-  systemd.user.services.display-changed = {
-    Service = {
-      ExecStart = "${displayChanged}";
-      Type = "oneshot";
-    };
-    Unit.Description = "Re-pin workspaces and refresh wallpaper after a display change";
-  };
-
   systemd.user.services.display-events = {
     Install.WantedBy = [ "sway-session.target" ];
     Service = {
@@ -169,17 +251,19 @@ in
     };
     Unit = {
       After = [ "sway-session.target" ];
-      Description = "Start display-changed on sway output events";
+      Description = "Recover the panel, mirror and workspaces after display changes";
       PartOf = [ "sway-session.target" ];
     };
   };
 
   wayland.windowManager.sway.extraConfig = ''
     for_window [app_id="at.yrlf.wl_mirror"] move container to workspace ${mirrorWorkspace}
+    # Group 1 opens on the panel whenever it is on.
+    workspace 11 output eDP-1
   '';
 
   wayland.windowManager.sway.config.keybindings = {
     "${config.my.modifier}+Shift+m" = "exec ${swapSides}";
-    "${config.my.modifier}+Shift+p" = "exec ${modePicker}";
+    "${config.my.modifier}+Shift+p" = "exec ${lib.getExe modePicker}";
   };
 }

@@ -229,7 +229,7 @@ in
           keybindings =
             # Workspaces come in swaysome groups of ten (group N is N0-N9). The
             # mod key picks a slot inside the current group, Super picks the
-            # group. workspace-plan.sh decides which screen a group lives on.
+            # group.
             lib.listToAttrs (
               lib.concatMap (
                 n:

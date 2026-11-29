@@ -140,3 +140,4 @@ the unit exited early on every plug and silently no-opped for its whole life.
 - `hosts/gs-framework-13-pro/power.nix:31` webcam port off across sleep: the 2nd Gen webcam drops off USB on s2idle entry, and the disconnect on the armed root hub wakes the system at once.
 - `features/user-packages/default.nix:22` KiCad `GDK_BACKEND=x11`: on native Wayland under sway, eeschema blocks forever in `eglSwapBuffers` (waiting for a frame callback) when it redraws the canvas behind a dialog; `vblank_mode=0` does not help.
 - `features/iphone-tether/default.nix:38` `usbmuxd-health` on each iPhone plug-in: usbmuxd can wedge (no device listing, lockdown MUX errors, SIGTERM ignored), which leaves `ipheth` with no carrier; the healer restarts it.
+- `features/way-displays/home.nix:88` `display-events` runs heal inline after a burst of output events: `systemctl start` on a running oneshot joins that job, so an unplug during a run got no run and left every output off.

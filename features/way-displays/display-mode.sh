@@ -5,15 +5,15 @@
 #
 # Usage: display-mode.sh pick <extend|duplicate|internal-only|external-only>
 #        display-mode.sh swap
-#        display-mode.sh layout
+#        display-mode.sh heal
 #
-# `layout` prints the workspace-plan.sh mode and external name for the current
-# active outputs. LID_CLOSED=1 means the internal panel is shut. MIRROR=1 means
-# the external shows a mirror of the panel. JQ overrides the jq binary.
+# `heal` prints the overrides to drop once no external is connected, so an
+# unplug never leaves the panel off. LID_CLOSED=1 means the internal panel is
+# shut. INTERNAL names the panel and EXTERNAL is the way-displays pattern for
+# every other output. JQ overrides the jq binary.
 
-internal="eDP-1"
-# Every external connector name here starts with DP- or HDMI-; eDP-1 does not.
-external='!^(DP|HDMI)-'
+internal="${INTERNAL:-eDP-1}"
+external="${EXTERNAL:-!^(DP|HDMI)-}"
 
 action="${1-}"
 choice="${2-}"
@@ -22,7 +22,7 @@ outputs=$(cat)
 
 # First connected external, active or not; empty when none is plugged in.
 ext=$(printf '%s' "$outputs" \
-  | "$jq_bin" -r '[.[] | select(.name != "eDP-1")][0].name // empty')
+  | "$jq_bin" -r --arg i "$internal" '[.[] | select(.name != $i)][0].name // empty')
 active() {
   printf '%s' "$outputs" | "$jq_bin" -e --arg o "$1" \
     'any(.[]; .name == $o and .active)' >/dev/null
@@ -61,26 +61,21 @@ case "$action" in
     { [ -n "$ext" ] && active "$ext" && active "$internal"; } \
       || refuse "needs the internal panel and an external both on"
     edp_x=$(printf '%s' "$outputs" \
-      | "$jq_bin" -r '.[] | select(.name == "eDP-1") | .rect.x')
+      | "$jq_bin" -r --arg i "$internal" '.[] | select(.name == $i) | .rect.x')
     if [ "$edp_x" = 0 ]; then
       echo "-s ORDER $external $internal"
     else
       echo "-s ORDER $internal $external"
     fi
     ;;
-  layout)
-    edp=0; out=0
-    active "$internal" && edp=1
-    [ -n "$ext" ] && active "$ext" && out=1
-    case "$edp$out" in
-      11) if [ "${MIRROR:-0}" = 1 ]; then echo "all-internal"; else echo "split $ext"; fi ;;
-      10) echo "all-internal" ;;
-      01) echo "all-external $ext" ;;
-      *) exit 1 ;;
-    esac
+  heal)
+    if [ -z "$ext" ]; then
+      echo "-d DISABLED $internal"
+      echo "-d DISABLED $external"
+    fi
     ;;
   *)
-    echo "usage: display-mode.sh pick <mode>|swap|layout" >&2
+    echo "usage: display-mode.sh pick <mode>|swap|heal" >&2
     exit 2
     ;;
 esac
