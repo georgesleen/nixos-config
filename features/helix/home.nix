@@ -100,6 +100,19 @@ in
             "mpls"
           ];
           name = "markdown";
+          soft-wrap = {
+            enable = true;
+            wrap-at-text-width = true;
+          };
+          text-width = 80;
+        }
+        {
+          name = "latex";
+          soft-wrap = {
+            enable = true;
+            wrap-at-text-width = true;
+          };
+          text-width = 80;
         }
         {
           formatter = {
@@ -447,6 +460,9 @@ in
       photo-insert-in
       photo-insert-taildrop
       photo-insert-next
+      photo-insert-paste
+      photo-paste-after
+      photo-paste-before
       open-helix-scm
       open-init-scm
       diff-review
@@ -545,10 +561,11 @@ in
                              "c" ":debug-continue")))))
 
     ;; space i: the insert submenu. i browses from the directory used last,
-    ;; d asks for a directory, t starts in the Taildrop inbox, and l takes
-    ;; the next photo waiting there without browsing. i is free in helix's
-    ;; own space menu (f F e . b j s S d D g a ' G w y Y p P R / k r h c C
-    ;; A-c ?), and add-global-keybinding merges, so the rest survives.
+    ;; d asks for a directory, t starts in the Taildrop inbox, l takes the
+    ;; next photo waiting there without browsing, and p pastes an image from
+    ;; the clipboard. i is free in helix's own space menu (f F e . b j s S d
+    ;; D g a ' G w y Y p P R / k r h c C A-c ?), and add-global-keybinding
+    ;; merges, so the rest survives.
     ;; A nested hash is how the keymap layer spells a submenu: merge-values
     ;; in helix/keymaps.scm replaces a string with a hash.
     (add-global-keybinding
@@ -558,7 +575,18 @@ in
                        (hash "i" ":photo-insert"
                              "d" ":photo-insert-in"
                              "t" ":photo-insert-taildrop"
-                             "l" ":photo-insert-next")))))
+                             "l" ":photo-insert-next"
+                             "p" ":photo-insert-paste")))))
+
+    ;; space p / space P: Helix's clipboard paste, extended so that pasting
+    ;; an image-only clipboard inside a saved markdown buffer imports the
+    ;; image and inserts its markdown link. Non-markdown buffers and text
+    ;; clipboards fall straight through to paste_clipboard_after/before.
+    (add-global-keybinding
+     (hash "normal"
+           (hash "space"
+                 (hash "p" ":photo-paste-after"
+                       "P" ":photo-paste-before"))))
 
     ;; space v: review the repository like a pull request in difit. v is free
     ;; in helix's own space menu (list above), and add-global-keybinding

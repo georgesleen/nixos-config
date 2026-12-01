@@ -2,25 +2,29 @@
 
 {
   coreutils,
+  gnugrep,
   lib,
   taildrop-receive,
+  wl-clipboard,
   writeShellApplication,
 }:
 
 writeShellApplication {
   meta = {
-    description = "Pick one file to import, from a file explorer or the Taildrop inbox";
+    description = "Pick one file to import, from a file explorer, the Taildrop inbox, or the clipboard";
     mainProgram = "md-photo-pick";
     platforms = lib.platforms.linux;
   };
   name = "md-photo-pick";
   runtimeInputs = [
     coreutils
+    gnugrep
     taildrop-receive
+    wl-clipboard
   ];
   text = ''
     usage() {
-      echo "usage: md-photo-pick [--dir DIR] [--inbox DIR] [--start-inbox] [--next] [--no-terminal]" >&2
+      echo "usage: md-photo-pick [--dir DIR] [--inbox DIR] [--start-inbox] [--next] [--clipboard] [--image-only] [--no-terminal]" >&2
       exit 2
     }
 
@@ -28,6 +32,8 @@ writeShellApplication {
     dir=""
     start_inbox=0
     next=0
+    clipboard=0
+    image_only=0
     use_terminal=1
 
     while [ $# -gt 0 ]; do
@@ -36,10 +42,68 @@ writeShellApplication {
         --inbox) inbox="''${2-}"; shift 2 ;;
         --start-inbox) start_inbox=1; shift ;;
         --next) next=1; shift ;;
+        --clipboard) clipboard=1; shift ;;
+        --image-only) image_only=1; shift ;;
         --no-terminal) use_terminal=0; shift ;;
         *) usage ;;
       esac
     done
+
+    # --clipboard: dump the clipboard image into a single staging slot and print
+    # its path. Handled before the Taildrop drain so smart clipboard paste in
+    # markdown never waits on tailscaled. timeout bounds wl-paste so a wedged
+    # clipboard owner cannot stall the editor.
+    if [ "$clipboard" -eq 1 ]; then
+      types=$(timeout 1 wl-paste --list-types 2>/dev/null || true)
+      if [ "$image_only" -eq 1 ] && printf '%s\n' "$types" | grep -qE '^(text/plain(;|$)|UTF8_STRING$)'; then
+        exit 1
+      fi
+
+      mime=""
+      for candidate in image/png image/jpeg image/webp image/gif image/svg+xml; do
+        if printf '%s\n' "$types" | grep -qx "$candidate"; then
+          mime="$candidate"
+          break
+        fi
+      done
+      if [ -z "$mime" ]; then
+        mime=$(printf '%s\n' "$types" | grep -m1 -E '^image/' || true)
+      fi
+      if [ -z "$mime" ]; then
+        echo "md-photo-pick: no image on clipboard" >&2
+        exit 1
+      fi
+
+      case "$mime" in
+        image/png) ext="png" ;;
+        image/jpeg) ext="jpeg" ;;
+        image/webp) ext="webp" ;;
+        image/gif) ext="gif" ;;
+        image/bmp) ext="bmp" ;;
+        image/tiff) ext="tiff" ;;
+        image/svg+xml) ext="svg" ;;
+        *)
+          ext=''${mime#image/}
+          ext=''${ext%%+*}
+          ext=''${ext%%;*}
+          ;;
+      esac
+
+      # Single staging file, replaced on each paste, so cancelling the name
+      # prompt never leaks temp files. md-photo-import copies it into media/.
+      stage="''${XDG_RUNTIME_DIR:-/tmp}/md-photo-clipboard"
+      mkdir -p "$stage"
+      rm -f "$stage"/clipboard.*
+      out_file="$stage/clipboard.$ext"
+      if ! timeout 2 wl-paste --no-newline --type "$mime" > "$out_file" 2>/dev/null || [ ! -s "$out_file" ]; then
+        rm -f "$out_file"
+        echo "md-photo-pick: failed to read clipboard image" >&2
+        exit 1
+      fi
+
+      realpath -- "$out_file"
+      exit 0
+    fi
 
     state_dir="''${XDG_STATE_HOME:-$HOME/.local/state}/md-photo-insert"
     last_dir_file="$state_dir/last-dir"
