@@ -513,10 +513,12 @@ let
   diskBlock = pkgs.writeShellScript "waybar-disk" ''
     set -euo pipefail
     PATH="${pkgs.gawk}/bin:$PATH"
-    filesystems="$(${pkgs.coreutils}/bin/df -B1 \
+    # Exclude virtual FUSE mounts and tolerate partial df failures so a stale mount does not hide the pill.
+    filesystems="$((${pkgs.coreutils}/bin/df -B1 -l \
       -x tmpfs -x devtmpfs -x efivarfs -x squashfs -x overlay \
-      --output=source,used,size,avail 2>/dev/null \
-      | awk 'NR>1 && !seen[$1]++ {print}')"
+      -x fuse.gvfsd-fuse -x fuse.portal \
+      --output=source,used,size,avail 2>/dev/null || true) \
+      | awk 'NR>1 && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $4 ~ /^[0-9]+$/ && $3 > 0 && !seen[$1]++ {print}')"
     read -r used_b total_b < <(printf '%s\n' "$filesystems" \
       | awk '{u+=$2; t+=$3} END{printf "%.0f %.0f\n", u, t}')
     label="$(${fmtBytes} "$used_b" "$total_b")"
