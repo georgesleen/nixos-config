@@ -7,13 +7,27 @@
   ...
 }:
 
+let
+  # Antigravity's run_command allocates a PTY, so plain sudo prompts the hidden
+  # terminal instead of /etc/sudo.conf's GTK askpass; inject -A under agy only.
+  agySudo = pkgs.writeShellScriptBin "sudo" (builtins.readFile ./agy-sudo.sh);
+  antigravityCli = pkgs.symlinkJoin {
+    name = "antigravity-cli";
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    paths = [ pkgs.antigravity-cli ];
+    postBuild = ''
+      wrapProgram $out/bin/agy --prefix PATH : ${agySudo}/bin
+    '';
+  };
+in
+
 {
   boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
   environment.systemPackages = with pkgs; [
     # llm cli
     codex
     claude-code
-    antigravity-cli
+    antigravityCli
     bubblewrap
     nodejs # npx, needed by some Claude Code MCP servers (context7, playwright)
 

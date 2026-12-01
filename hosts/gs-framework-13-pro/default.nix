@@ -14,6 +14,8 @@ let
   sudoAskpass = pkgs.writeShellScript "gtk-sudo-askpass" ''
     # sway's portal config disables Inhibit, which GTK 4 probes and warns about.
     export GDK_DEBUG=no-portals
+    # Restore XDG_RUNTIME_DIR when a caller strips it so Wayland zenity can connect.
+    export XDG_RUNTIME_DIR="''${XDG_RUNTIME_DIR:-/run/user/$(${pkgs.coreutils}/bin/id -u)}"
     text=$(${sudoAskpassText} "''${1-}" </proc/$PPID/cmdline)
     exec ${pkgs.coreutils}/bin/timeout --foreground ${sudoPasswordTimeout} ${pkgs.zenity}/bin/zenity --entry --hide-text --title="sudo authentication" --text="$text" </dev/null
   '';
