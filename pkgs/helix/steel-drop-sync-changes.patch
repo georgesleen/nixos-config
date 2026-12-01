@@ -1,0 +1,18 @@
+--- a/helix-term/src/commands/engine/steel/mod.rs
++++ b/helix-term/src/commands/engine/steel/mod.rs
+@@ -1548,7 +1548,6 @@
+ 
+                 let x = doc_mut!(cx.editor, &doc);
+                 let view = view_mut!(cx.editor, view_ids[0]);
+-                view.sync_changes(x);
+ 
+                 let trust_full = cx
+                     .editor
+@@ -1563,7 +1562,6 @@
+                 for view_id in view_ids {
+                     let view = view_mut!(cx.editor, view_id);
+                     if view.doc == doc {
+-                        view.sync_changes(x);
+                         view.ensure_cursor_in_view(x, scrolloff);
+                     }
+                 }
