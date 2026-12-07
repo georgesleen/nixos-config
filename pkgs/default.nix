@@ -15,6 +15,28 @@
         ./libinput/quirks-framework-13-pro-hysteresis.patch
       ];
     });
+    # Temporary bump for qwen4:35b-a3b (requires >= 0.40.21); drop once nixpkgs catches up.
+    ollama-vulkan = prev.ollama-vulkan.overrideAttrs (
+      finalAttrs: prevAttrs: {
+        version = "0.40.21";
+        src = prev.fetchFromGitHub {
+          owner = "ollama";
+          repo = "ollama";
+          tag = "v${finalAttrs.version}";
+          hash = "sha256-Xz5NVnrMuJIWb5iMhsDB/66d2V4rzuiRJUI7nxVaznk=";
+        };
+        vendorHash = "sha256-uve9hwFUf+AJC05tu8R5jii6llDGyEe3ZCxnnvede78=";
+        passthru = prevAttrs.passthru // rec {
+          llamaCppVersion = "b12973";
+          llamaCppSrc = prev.fetchFromGitHub {
+            owner = "ggml-org";
+            repo = "llama.cpp";
+            tag = llamaCppVersion;
+            hash = "sha256-sgTY3x8G5wCiMdUd33k+OYpYAS4Z6Z3jnHBx0GTHZrc=";
+          };
+        };
+      }
+    );
     # swaymsg exits instead of spinning when IPC closes mid-payload (swaywm/sway#9338).
     sway-unwrapped = prev.sway-unwrapped.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [ ./sway/sway-ipc-recv-eof.patch ];

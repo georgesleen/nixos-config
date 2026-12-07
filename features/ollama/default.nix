@@ -7,8 +7,8 @@
     enable = true;
     environmentVariables = {
       # Ollama's own default num_ctx is far too small for an agent's system
-      # prompt.
-      OLLAMA_CONTEXT_LENGTH = "32768";
+      # prompt; Gemma 4 and Qwen 4 hybrid attention keep 128K cheap in RAM.
+      OLLAMA_CONTEXT_LENGTH = "131072";
       OLLAMA_FLASH_ATTENTION = "1";
       OLLAMA_KEEP_ALIVE = "30m";
       # Roughly halves KV-cache memory at a negligible quality cost.
@@ -18,7 +18,16 @@
     # Hosts select the inference backend; the default package is CPU-only.
     loadModels = [
       "gemma4:26b-a4b-it-qat"
+      "gemma4:e4b"
       "huihui_ai/gemma-4-abliterated:26b"
     ];
+  };
+  # Yield CPU and NVMe I/O to interactive desktop apps (sway, Firefox) during
+  # big model loads and swap activity.
+  systemd.services.ollama.serviceConfig = {
+    CPUWeight = 25;
+    IOSchedulingClass = "idle";
+    IOWeight = 25;
+    Nice = 10;
   };
 }
