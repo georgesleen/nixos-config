@@ -11,9 +11,19 @@ let
     inherit pkgs;
     bar = config.programs.waybar.settings.mainBar;
   };
-  lockCmd = "${pkgs.systemd}/bin/systemctl --user start screen-lock.service";
-  dpmsOffCmd = "${pkgs.sway}/bin/swaymsg \"output * dpms off\"";
-  dpmsOnCmd = "${pkgs.sway}/bin/swaymsg \"output * dpms on\"";
+  systemctl = "${pkgs.systemd}/bin/systemctl";
+  lockCmd = "${systemctl} --user start screen-lock.service";
+  # Stop way-displays across global power-off: a hotplugged output inherits
+  # power=0 with no mode, so sway reports it disabled and way-displays loops
+  # forever trying to enable it (see NOTES.md).
+  dpmsOffCmd = "${pkgs.writeShellScript "outputs-power-off" ''
+    ${lib.optionalString config.services.way-displays.enable "${systemctl} --user stop way-displays.service || true"}
+    ${pkgs.sway}/bin/swaymsg "output * power off"
+  ''}";
+  dpmsOnCmd = "${pkgs.writeShellScript "outputs-power-on" ''
+    ${pkgs.sway}/bin/swaymsg "output * power on" || true
+    ${lib.optionalString config.services.way-displays.enable "${systemctl} --user start --no-block way-displays.service || true"}
+  ''}";
   batteryIdleEnabled = osConfig.networking.hostName == "gs-framework-13-pro";
   batteryIdle = pkgs.writeShellApplication {
     name = "battery-idle";
@@ -106,9 +116,11 @@ in
       StartLimitIntervalSec = 60;
     };
   };
-  systemd.user.services.swayidle.Service = lib.mkIf batteryIdleEnabled {
-    ExecStartPre = restoreBattery;
-    ExecStopPost = restoreBattery;
+  systemd.user.services.swayidle.Service = {
+    ExecStartPre =
+      lib.optional batteryIdleEnabled restoreBattery
+      ++ lib.optional config.services.way-displays.enable dpmsOnCmd;
+    ExecStopPost = lib.optional batteryIdleEnabled restoreBattery;
   };
   xdg.configFile."hypr/hyprlock.conf".text = ''
     general {
