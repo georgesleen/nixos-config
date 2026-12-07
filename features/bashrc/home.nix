@@ -90,6 +90,22 @@ in
         }
       '';
   };
+  home.packages = [ pkgs.fd ];
+  programs.fzf = {
+    defaultCommand = "fd --type d --strip-cwd-prefix";
+    defaultOptions = [
+      "--scheme=path"
+      "--bind='ctrl-f:reload(fd --strip-cwd-prefix)'"
+      "--bind='ctrl-h:reload(fd --type d --hidden --exclude .git --strip-cwd-prefix)'"
+    ];
+    enable = true;
+    # Used by zoxide (`zi`) and yazi (`Z`/`/`); leave bash keybindings untouched.
+    enableBashIntegration = false;
+  };
+  programs.zoxide = {
+    enable = true;
+    enableBashIntegration = true;
+  };
   # nixpkgs ships cargo's clap_complete script as
   # share/bash-completion/completions/cargo.bash with the build-time
   # cargo-bootstrap store path baked in as the command it queries, and that

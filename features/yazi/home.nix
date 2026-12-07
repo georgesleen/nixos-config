@@ -29,11 +29,20 @@ in
     enable = true;
     # Installed system-wide; features/bashrc defines its own `y` wrapper.
     enableBashIntegration = false;
+    # Feed directories visited in yazi into zoxide's frecency database.
+    initLua = ''
+      require("zoxide"):setup { update_db = true }
+    '';
     settings.mgr = {
       sort_by = "mtime";
       sort_reverse = true;
     };
     keymap.mgr.prepend_keymap = [
+      {
+        desc = "Jump to a file or directory via fzf";
+        on = [ "/" ];
+        run = "plugin fzf";
+      }
       {
         desc = "Taildrop to a device";
         on = [
