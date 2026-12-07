@@ -169,6 +169,12 @@ let
     ${pkgs.libnotify}/bin/notify-send -t 1000 -h string:x-canonical-private-synchronous:sys-brightness "Brightness" "''${new}%"
   '';
 
+  # Wrapper so clipman --tool=CUSTOM invokes fuzzel with a prompt without
+  # word-splitting issues on --tool-args.
+  clipmanFuzzel = pkgs.writeShellScript "clipman-fuzzel" ''
+    exec ${pkgs.fuzzel}/bin/fuzzel --dmenu --prompt 'Clipboard: ' "$@"
+  '';
+
   screenshotScript = pkgs.writeShellApplication {
     name = "screenshot";
     runtimeInputs = with pkgs; [
@@ -286,6 +292,8 @@ in
               "${mod}+space" = "focus mode_toggle";
               "${mod}+v" = "splitv";
               "${mod}+w" = "layout tabbed";
+              "${mod}+x" = "split none";
+              "${mod}+z" = "focus child";
               "--locked ${mod}+Shift+x" = "exec ${lockCmd}";
               "--locked ${mod}+XF86AudioLowerVolume" = "exec ${volumeScript} down";
               "--locked ${mod}+XF86AudioMicMute" = "exec ${micMuteScript}";
@@ -305,6 +313,7 @@ in
               "--locked XF86MonBrightnessUp" = "exec ${brightnessScript} up";
               "Control+${mod}+t" = "exec kitty";
               "Mod4+Shift+s" = "exec ${screenshotScript}/bin/screenshot region";
+              "Mod4+v" = "exec ${pkgs.clipman}/bin/clipman pick --tool=CUSTOM --tool-args=${clipmanFuzzel}";
               "Print" = "exec ${screenshotScript}/bin/screenshot full";
             };
           menu = "${pkgs.fuzzel}/bin/fuzzel";
@@ -336,7 +345,8 @@ in
 
         for_window [app_id=".*"] border pixel ${toString borderWidth}
         for_window [class=".*"] border pixel ${toString borderWidth}
-        client.focused #b4befe #b4befe #1e1e2e #b4befe #b4befe
+        # 4th color (peach) is the split-direction indicator on the focused border.
+        client.focused #b4befe #b4befe #1e1e2e #fab387 #b4befe
         gaps inner 0
 
         # Keep kitty transparent even when fullscreen.
