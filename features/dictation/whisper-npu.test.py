@@ -1,9 +1,14 @@
 import importlib.util
 import io
+import os
+import socket
 import struct
 import sys
+import threading
 import unittest
+import urllib.request
 import wave
+from http.server import BaseHTTPRequestHandler
 
 spec = importlib.util.spec_from_file_location("whisper_npu", sys.argv[1])
 server = importlib.util.module_from_spec(spec)
@@ -77,6 +82,42 @@ class TranscriptionRequestTests(unittest.TestCase):
     def test_garbage_audio_is_rejected(self):
         with self.assertRaises(server.BadRequest):
             server.transcription_request(CONTENT_TYPE, multipart(file=b"not a wav"))
+
+
+class SocketActivationTests(unittest.TestCase):
+    def test_systemd_listen_fd_matches_pid_and_count(self):
+        self.assertEqual(server.systemd_listen_fd({"LISTEN_PID": "42", "LISTEN_FDS": "1"}, 42), 3)
+        self.assertIsNone(server.systemd_listen_fd({"LISTEN_PID": "99", "LISTEN_FDS": "1"}, 42))
+        self.assertIsNone(server.systemd_listen_fd({"LISTEN_PID": "42", "LISTEN_FDS": "0"}, 42))
+        self.assertIsNone(server.systemd_listen_fd({}, 42))
+
+    def test_idle_server_adopts_fd_serves_request_and_exits_on_idle(self):
+        class OkHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"ok")
+
+            def log_message(self, *args):
+                pass
+
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(5)
+        port = listener.getsockname()[1]
+        dup_fd = os.dup(listener.fileno())
+        listener.close()
+
+        with server.IdleHTTPServer(("127.0.0.1", 0), OkHandler, listen_fd=dup_fd, idle_seconds=0.1) as httpd:
+            thread = threading.Thread(target=httpd.serve_until_idle)
+            thread.start()
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with opener.open(f"http://127.0.0.1:{port}/", timeout=2) as resp:
+                self.assertEqual(resp.read(), b"ok")
+            thread.join(timeout=2)
+            self.assertFalse(thread.is_alive())
+            self.assertTrue(httpd.timed_out)
 
 
 if __name__ == "__main__":

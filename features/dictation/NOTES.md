@@ -6,7 +6,7 @@ There is no LLM cleanup pass. Whisper already punctuates and capitalizes; a Qwen
 
 ## whisper-npu
 
-An OpenAI-compatible `/v1/audio/transcriptions` server (`whisper-npu.py`) that runs Whisper large-v3-turbo int8 through OpenVINO GenAI on the NPU. It keeps the model loaded. The model is pinned per file to one Hugging Face revision in `home.nix`.
+An OpenAI-compatible `/v1/audio/transcriptions` server (`whisper-npu.py`) that runs Whisper large-v3-turbo int8 through OpenVINO GenAI on the NPU. It is socket-activated by `whisper-npu.socket` on first dictation and exits after `WHISPER_IDLE_SECONDS` (5 minutes) of inactivity so the process releases all RAM and NPU buffers when unused. The model is pinned per file to one Hugging Face revision in `home.nix`.
 
 OpenVINO compiles the model for the NPU on first load, which takes about three minutes; later loads read `~/.cache/whisper-npu` and take about one second.
 

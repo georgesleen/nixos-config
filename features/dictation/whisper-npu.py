@@ -4,6 +4,7 @@ import array
 import io
 import json
 import os
+import socket
 import sys
 import wave
 from email import policy
@@ -12,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 SAMPLE_RATE = 16000
 TRANSCRIBE_PATH = "/v1/audio/transcriptions"
+SD_LISTEN_FDS_START = 3
 
 
 class BadRequest(Exception):
@@ -74,8 +76,47 @@ def transcription_request(content_type, body):
     return wav_samples(fields["file"]), options
 
 
-def serve(model_dir, device, cache_dir, port):
-    """Load the model on the device and answer transcription requests until killed."""
+def systemd_listen_fd(env, pid):
+    """Return the first systemd socket-activation file descriptor, or None."""
+    if env.get("LISTEN_PID") != str(pid):
+        return None
+    try:
+        fds = int(env.get("LISTEN_FDS", "0"))
+    except ValueError:
+        return None
+    return SD_LISTEN_FDS_START if fds >= 1 else None
+
+
+class IdleHTTPServer(HTTPServer):
+    """HTTPServer that can adopt a systemd listening socket and exit after idle_seconds."""
+
+    def __init__(self, server_address, handler_class, listen_fd=None, idle_seconds=0):
+        if listen_fd is not None:
+            super().__init__(server_address, handler_class, bind_and_activate=False)
+            self.socket.close()
+            self.socket = socket.socket(fileno=listen_fd)
+            self.server_address = self.socket.getsockname()
+        else:
+            super().__init__(server_address, handler_class)
+        self.idle_seconds = idle_seconds
+        self.timed_out = False
+        if idle_seconds > 0:
+            self.timeout = idle_seconds
+
+    def handle_timeout(self):
+        self.timed_out = True
+
+    def serve_until_idle(self):
+        """Serve requests until idle_seconds elapses with no request, or forever if 0."""
+        if self.idle_seconds <= 0:
+            self.serve_forever()
+            return
+        while not self.timed_out:
+            self.handle_request()
+
+
+def serve(model_dir, device, cache_dir, port, idle_seconds=0):
+    """Load the model on the device and answer transcription requests until idle or killed."""
     import openvino_genai
 
     pipeline = openvino_genai.WhisperPipeline(model_dir, device, CACHE_DIR=cache_dir)
@@ -116,7 +157,9 @@ def serve(model_dir, device, cache_dir, port):
             self.end_headers()
             self.wfile.write(body)
 
-    HTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    listen_fd = systemd_listen_fd(os.environ, os.getpid())
+    with IdleHTTPServer(("127.0.0.1", port), Handler, listen_fd=listen_fd, idle_seconds=idle_seconds) as httpd:
+        httpd.serve_until_idle()
 
 
 if __name__ == "__main__":
@@ -125,4 +168,5 @@ if __name__ == "__main__":
         os.environ.get("WHISPER_DEVICE", "NPU"),
         os.environ["WHISPER_CACHE"],
         int(os.environ["WHISPER_PORT"]),
+        float(os.environ.get("WHISPER_IDLE_SECONDS", "0")),
     )

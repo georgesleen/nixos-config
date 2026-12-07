@@ -78,16 +78,26 @@ in
   };
   systemd.user.services.voxtype.Unit = rec {
     After = Wants;
-    Wants = [ "whisper-npu.service" ];
+    Wants = [ "whisper-npu.socket" ];
+  };
+  # Socket-activate whisper-npu on first dictation and let it exit when idle so
+  # the NPU model does not hold RAM when dictation is unused.
+  systemd.user.sockets.whisper-npu = {
+    Install.WantedBy = [ "sway-session.target" ];
+    Socket.ListenStream = "127.0.0.1:${toString ports.whisper-npu}";
+    Unit = {
+      Description = "Socket for Whisper transcription server on the NPU";
+      PartOf = [ "sway-session.target" ];
+    };
   };
   # The compiled model is cached because a cold NPU compile takes minutes.
   systemd.user.services.whisper-npu = {
-    Install.WantedBy = [ "sway-session.target" ];
     Service = {
       CacheDirectory = "whisper-npu";
       Environment = [
         "WHISPER_CACHE=%C/whisper-npu"
         "WHISPER_DEVICE=NPU"
+        "WHISPER_IDLE_SECONDS=300"
         "WHISPER_MODEL=${whisperModel}"
         "WHISPER_PORT=${toString ports.whisper-npu}"
       ];
