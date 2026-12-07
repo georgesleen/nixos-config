@@ -34,6 +34,14 @@
   security.pam.services.hyprlock.fprintAuth = false;
   xdg.portal = {
     enable = true;
-    wlr.enable = true;
+    wlr = {
+      enable = true;
+      # xdpw 0.9+ skips slurp when a browser asks for window sharing, and the
+      # user unit's PATH lacks Home Manager's fuzzel.
+      settings.screencast = {
+        chooser_type = "dmenu";
+        chooser_cmd = "${pkgs.fuzzel}/bin/fuzzel -d -l 10 -p 'Select a source to share: '";
+      };
+    };
   };
 }
