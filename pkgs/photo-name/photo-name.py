@@ -192,12 +192,13 @@ def describe(jpeg, host, model):
         "images": [base64.b64encode(jpeg.read_bytes()).decode()],
         "stream": False,
         "think": False,
+        "keep_alive": "1m",
         "format": {
             "type": "object",
             "properties": {"description": {"type": "string"}},
             "required": ["description"],
         },
-        "options": {"temperature": 0},
+        "options": {"temperature": 0, "num_ctx": 2048},
     }
     request = urllib.request.Request(
         f"{host}/api/generate", json.dumps(body).encode(), {"Content-Type": "application/json"}
@@ -258,7 +259,7 @@ def main(argv):
     host = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
     if "://" not in host:
         host = f"http://{host}"
-    model = os.environ.get("PHOTO_NAME_MODEL", "gemma4:26b-a4b-it-qat")
+    model = os.environ.get("PHOTO_NAME_MODEL", "gemma4:e4b")
     failed = 0
     for count, files in enumerate(groups(media_files(args.paths)), 1):
         if count % UNLOAD_EVERY == 0:

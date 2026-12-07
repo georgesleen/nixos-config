@@ -75,7 +75,11 @@ writeShellApplication {
         moved+=("$inbox/''${chosen[$stem]}$ext")
       done
       [ ''${#moved[@]} -gt 0 ] || return 0
-      photo-name "''${moved[@]}" || true
+      # Only auto-name in the background --loop daemon; one-shot callers
+      # (md-photo-pick) prompt for a name themselves and should not block on Ollama.
+      if [ "$loop" -eq 1 ]; then
+        photo-name "''${moved[@]}" || true
+      fi
     }
 
     if [ "$loop" -eq 0 ]; then
