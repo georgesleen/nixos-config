@@ -57,6 +57,15 @@ in
       noDisplay = true;
       terminal = false;
     };
+    ltspice = {
+      categories = [
+        "Electronics"
+        "Engineering"
+      ];
+      exec = "ltspice %f";
+      name = "LTspice";
+      terminal = false;
+    };
     network = {
       categories = [ "Network" ];
       exec = "kitty -e nmtui";
@@ -96,6 +105,7 @@ in
       # Directories open in yazi, not VS Code.
       "inode/directory" = "yazi.desktop";
       "text/html" = "firefox-here.desktop";
+      "text/markdown" = "inlyne.desktop";
       "x-scheme-handler/about" = "firefox-here.desktop";
       "x-scheme-handler/http" = "firefox-here.desktop";
       "x-scheme-handler/https" = "firefox-here.desktop";
