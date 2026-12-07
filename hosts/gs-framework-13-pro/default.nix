@@ -63,6 +63,15 @@ in
     font = "ter-v16n";
     packages = [ pkgs.terminus_font ];
   };
+  # Enable libinput's top 10 mm left/middle/right softbutton strip on the haptic touchpad.
+  environment.etc."libinput/local-overrides.quirks".text = ''
+    [Framework Laptop 13 Pro Top Software Buttons]
+    MatchBus=i2c
+    MatchUdevType=touchpad
+    MatchVendor=0x093A
+    MatchProduct=0x1343
+    AttrInputProp=+INPUT_PROP_TOPBUTTONPAD
+  '';
   # Terminal sudo keeps its normal prompt; ttyless sudo uses the GTK dialog.
   environment.etc."sudo.conf".text = ''
     Path askpass ${sudoAskpass}
