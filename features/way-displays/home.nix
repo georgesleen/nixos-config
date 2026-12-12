@@ -74,6 +74,7 @@ let
     fi
     ${swaymsg} -t get_workspaces | ${strayWorkspace} | ${swayLines}
     ${systemctl} --user restart wallpaper-refresh.service
+    ${lib.optionalString config.programs.waybar.enable "${systemctl} --user restart --no-block waybar-heal.service || true"}
   '';
 
   # CALLBACK_CMD: reports errors.
@@ -213,29 +214,27 @@ in
       AUTO_SCALE = true;
       AUTO_SCALE_MIN = 1.0;
       CALLBACK_CMD = "${callback}";
+      DISABLED = {
+        "!^eDP-[0-9]".IF = [
+          { LID = "CLOSED"; }
+        ];
+      };
       LOG_THRESHOLD = "INFO";
-      MODE = [
-        {
+      MODE = {
+        "eDP-1" = {
           HEIGHT = 1920;
-          NAME_DESC = "eDP-1";
           WIDTH = 2880;
-        }
-      ];
+        };
+      };
       # Laptop left of any external; Mod+Shift+m swaps at runtime.
       ORDER = [
         "eDP-1"
         "!^(DP|HDMI)-"
       ];
-      SCALE = [
-        {
-          NAME_DESC = "eDP-1";
-          SCALE = 1.75;
-        }
-        {
-          NAME_DESC = "!^Samsung";
-          SCALE = 2;
-        }
-      ];
+      SCALE = {
+        "!^Samsung" = 2;
+        "eDP-1" = 1.75;
+      };
       # Adaptive sync off everywhere.
       VRR_OFF = [ "!^(eDP|DP|HDMI)-" ];
     };

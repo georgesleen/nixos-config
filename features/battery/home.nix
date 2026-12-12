@@ -10,14 +10,18 @@ let
   # Threshold and transition logic, split out so it is testable without a
   # real battery or notification daemon; tests run by `make test`.
   batteryLevel = pkgs.writeShellScript "battery-level" (builtins.readFile ./battery-level.sh);
+  upowerParse = pkgs.writeShellScript "upower-parse" ''
+    export JQ="${pkgs.jq}/bin/jq"
+    ${builtins.readFile ./upower-parse.sh}
+  '';
 
   batteryNotify = pkgs.writeShellScript "battery-notify" ''
     set -euo pipefail
 
-    upower_bin="${pkgs.upower}/bin/upower"
+    busctl_bin="${pkgs.systemd}/bin/busctl"
+    jq_bin="${pkgs.jq}/bin/jq"
     notify_send="${pkgs.libnotify}/bin/notify-send"
-    awk_bin="${pkgs.gawk}/bin/awk"
-    tr_bin="${pkgs.coreutils}/bin/tr"
+    head_bin="${pkgs.coreutils}/bin/head"
     mkdir_bin="${pkgs.coreutils}/bin/mkdir"
     cat_bin="${pkgs.coreutils}/bin/cat"
     echo_bin="${pkgs.coreutils}/bin/echo"
@@ -25,13 +29,21 @@ let
     systemctl_bin="${pkgs.systemd}/bin/systemctl"
     battery_level_bin="${batteryLevel}"
 
-    bat=$("$upower_bin" -e | ${pkgs.ripgrep}/bin/rg -m 1 -i "battery|BAT")
+    read_battery() {
+      "$busctl_bin" --json=short call org.freedesktop.UPower "$1" \
+        org.freedesktop.DBus.Properties GetAll s org.freedesktop.UPower.Device 2>/dev/null \
+        | ${upowerParse} \
+        | "$jq_bin" -r '[.percentage, .state] | @tsv'
+    }
+
+    bat=$("$busctl_bin" --json=short call org.freedesktop.UPower /org/freedesktop/UPower \
+      org.freedesktop.UPower EnumerateDevices 2>/dev/null \
+      | "$jq_bin" -r '.data[0][] | select(test("battery|BAT"; "i"))' | "$head_bin" -n 1)
     if [ -z "$bat" ]; then
       exit 0
     fi
 
-    pct=$("$upower_bin" -i "$bat" | ${pkgs.ripgrep}/bin/rg -m 1 -i "percentage" | "$awk_bin" '{print $2}' | "$tr_bin" -d '%')
-    state=$("$upower_bin" -i "$bat" | ${pkgs.ripgrep}/bin/rg -m 1 -i "state" | "$awk_bin" '{print $2}')
+    IFS=$'\t' read -r pct state < <(read_battery "$bat")
 
     if [ -z "$pct" ]; then
       exit 0
@@ -79,8 +91,7 @@ let
         "$sleep_bin" 60
 
         # Re-read after the grace period: the charger may have gone in.
-        pct=$("$upower_bin" -i "$bat" | ${pkgs.ripgrep}/bin/rg -m 1 -i "percentage" | "$awk_bin" '{print $2}' | "$tr_bin" -d '%')
-        state=$("$upower_bin" -i "$bat" | ${pkgs.ripgrep}/bin/rg -m 1 -i "state" | "$awk_bin" '{print $2}')
+        IFS=$'\t' read -r pct state < <(read_battery "$bat")
 
         recheck=$("$battery_level_bin" "$pct" "$state" critical ${toString criticalPct} ${toString lowPct})
         if [ "$recheck" = "silent-critical" ]; then

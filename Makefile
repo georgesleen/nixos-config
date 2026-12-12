@@ -1,7 +1,7 @@
 # Build-only host closures, OpenWrt images, and shell unit tests.
 SHELL := bash
 .ONESHELL:
-.PHONY: check-boot-order smoke-displays gs-openwrt-one gs-openwrt-one-flash gs-pi1-parents test
+.PHONY: check-boot-order health smoke-displays gs-openwrt-one gs-openwrt-one-flash gs-pi1-parents test
 
 ROOT    := $(patsubst %/,%,$(dir $(realpath $(firstword $(MAKEFILE_LIST)))))
 NIXOS_HOSTS := gs-framework-13-pro gs-server gs-pi4
@@ -33,6 +33,10 @@ $(NIXOS_BUILD_TARGETS): build-%:
 # Exercises every display mode against the live sway session on a virtual screen.
 smoke-displays:
 	bash features/way-displays/smoke.sh
+
+# Live desktop health check: failed units, mapped bars, waybar modules, logs, coredumps.
+health:
+	bash tools/desktop-health.sh
 
 check-boot-order:
 	@test -n "$(HOST)" || { echo "usage: make check-boot-order HOST=<user@host>"; exit 2; }

@@ -23,6 +23,7 @@ let
   dpmsOnCmd = "${pkgs.writeShellScript "outputs-power-on" ''
     ${pkgs.sway}/bin/swaymsg "output * power on" || true
     ${lib.optionalString config.services.way-displays.enable "${systemctl} --user start --no-block way-displays.service || true"}
+    ${lib.optionalString config.programs.waybar.enable "${systemctl} --user restart --no-block waybar-heal.service || true"}
   ''}";
   batteryIdleEnabled = osConfig.networking.hostName == "gs-framework-13-pro";
   batteryIdle = pkgs.writeShellApplication {
@@ -102,6 +103,7 @@ in
       Environment = "WAYLAND_DISPLAY=wayland-1";
       ExecStart = "${osConfig.programs.hyprlock.package}/bin/hyprlock --config %t/screen-lock/hyprlock.conf";
       ExecStartPre = "${lockAssets}/bin/lock-screen-assets ${config.xdg.configHome}/hypr/hyprlock.conf %t/screen-lock";
+      ExecStopPost = lib.optional config.programs.waybar.enable "-${systemctl} --user restart --no-block waybar-heal.service";
       NotifyAccess = "main";
       Restart = "on-failure";
       RestartSec = 1;

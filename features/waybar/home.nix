@@ -153,18 +153,35 @@ let
     done
     show "Intel GPU power saving (i915 enable_dc)" /sys/module/i915/parameters/enable_dc
   '';
+  # Queries UPower over D-Bus via single-threaded busctl instead of the upower
+  # CLI, whose GLib/gdbus worker thread races with exit() and aborts on heap
+  # teardown (see NOTES.md).
+  upowerParse = pkgs.writeShellScript "upower-parse" ''
+    export JQ="${pkgs.jq}/bin/jq"
+    ${builtins.readFile ../battery/upower-parse.sh}
+  '';
+  upowerBattery = pkgs.writeShellScript "upower-battery" ''
+    set -euo pipefail
+    busctl="${pkgs.systemd}/bin/busctl"
+    jq="${pkgs.jq}/bin/jq"
+    bat=$("$busctl" --json=short call org.freedesktop.UPower /org/freedesktop/UPower \
+      org.freedesktop.UPower EnumerateDevices 2>/dev/null \
+      | "$jq" -r '.data[0][] | select(test("battery|BAT"; "i"))' | ${pkgs.coreutils}/bin/head -n 1)
+    [ -n "$bat" ] || exit 0
+    "$busctl" --json=short call org.freedesktop.UPower "$bat" \
+      org.freedesktop.DBus.Properties GetAll s org.freedesktop.UPower.Device 2>/dev/null \
+      | ${upowerParse}
+  '';
   powerBlock = pkgs.writeShellScript "waybar-power" ''
     set -euo pipefail
     PATH="${pkgs.gawk}/bin:$PATH"
-    upower_bin="${pkgs.upower}/bin/upower"
-    bat=$("$upower_bin" -e | awk '/battery|BAT/ {print; exit}')
+    jq="${pkgs.jq}/bin/jq"
     tooltip="Battery power: unavailable"
     text="<span color='${c.muted}'>󱐋 n/a</span>"
-    if [ -n "$bat" ]; then
-      info="$("$upower_bin" -i "$bat")"
-      rate=$(printf '%s\n' "$info" | awk '/energy-rate:/ {printf "%.2f %s", $2, $3}')
-      state=$(printf '%s\n' "$info" | awk '/^[[:space:]]*state:/ {print $2}')
-      rate="''${rate:-0 W}"
+    data="$(${upowerBattery})"
+    if [ -n "$data" ]; then
+      IFS=$'\t' read -r state rate_num < <(printf '%s\n' "$data" | "$jq" -r '[.state, .energy_rate] | @tsv')
+      rate=$(awk -v r="$rate_num" 'BEGIN{printf "%.2f W", r}')
       text="<span color='${c.power}'>󱐋 $rate</span>"
       tooltip="Battery state: $state"$'\n'"Battery energy rate: $rate (not wall power)"
     fi
@@ -175,18 +192,20 @@ let
   batteryBlock = pkgs.writeShellScript "waybar-battery" ''
     set -euo pipefail
     PATH="${pkgs.gawk}/bin:$PATH"
-    upower_bin="${pkgs.upower}/bin/upower"
-    bat=$("$upower_bin" -e | awk '/battery|BAT/ {print; exit}')
-    if [ -z "$bat" ]; then
+    jq="${pkgs.jq}/bin/jq"
+    data="$(${upowerBattery})"
+    if [ -z "$data" ]; then
       ${tooltipJson} "<span color='${c.muted}'>󰂑 n/a</span>" "Battery: unavailable"
       exit 0
     fi
-    info="$("$upower_bin" -i "$bat")"
-    pct="$(printf "%s\n" "$info" | awk '/percentage/ {print $2}')"
-    state="$(printf "%s\n" "$info" | awk '/state/ {print $2}')"
-    energy="$(printf "%s\n" "$info" | awk '/energy:/ {print $2; exit}')"
-    energy_full="$(printf "%s\n" "$info" | awk '/energy-full:/ {print $2; exit}')"
-    rate="$(printf "%s\n" "$info" | awk '/energy-rate:/ {print $2; exit}')"
+    IFS=$'\t' read -r vendor model native_path state pct_num energy energy_full energy_full_design rate capacity tte_sec ttf_sec < <(
+      printf '%s\n' "$data" | "$jq" -r '[
+        .vendor, .model, .native_path, .state, .percentage,
+        .energy, .energy_full, .energy_full_design, .energy_rate,
+        .capacity, .time_to_empty, .time_to_full
+      ] | @tsv'
+    )
+    pct="''${pct_num}%"
     fmt_time() { ${waybarFmt} time "$1"; }
     tte_hours=""
     ttf_hours=""
@@ -202,7 +221,6 @@ let
     fi
     tte_fmt="$(fmt_time "$tte_hours")"
     ttf_fmt="$(fmt_time "$ttf_hours")"
-    pct_num="$(echo "$pct" | tr -d '%')"
     # Icon tracks charge level; colour tracks whether anything is wrong, which
     # is a coarser split (charging, <20%, <10%), so the two do not line up.
     if [ "$state" = "charging" ]; then
@@ -230,10 +248,24 @@ let
       color="${c.battery}"
       label="$pct $tte_fmt"
     fi
-    tooltip="$(printf '%s\n' "$info" | awk '
-      /^[[:space:]]*(vendor|model|native-path|state|percentage|energy|energy-full|energy-full-design|capacity|time to empty|time to full|energy-rate):/ {
-        sub(/^[[:space:]]+/, ""); sub(/^capacity:/, "Health (full/design):"); print
+    tooltip=""
+    [ -z "$native_path" ] || tooltip+="native-path: $native_path"$'\n'
+    [ -z "$vendor" ] || tooltip+="vendor: $vendor"$'\n'
+    [ -z "$model" ] || tooltip+="model: $model"$'\n'
+    tooltip+="state: $state"$'\n'
+    tooltip+="percentage: $pct"$'\n'
+    tooltip+="$(awk -v e="$energy" -v ef="$energy_full" -v ed="$energy_full_design" -v r="$rate" -v cap="$capacity" '
+      BEGIN {
+        printf "energy: %.2f Wh\nenergy-full: %.2f Wh\nenergy-full-design: %.2f Wh\nenergy-rate: %.2f W\nHealth (full/design): %.1f%%", e, ef, ed, r, cap
       }')"
+    if [ "$tte_sec" -gt 0 ] 2>/dev/null; then
+      upower_tte="$(fmt_time "$(awk -v s="$tte_sec" 'BEGIN{printf "%.2f", s/3600}')")"
+      tooltip+=$'\n'"time to empty: $upower_tte"
+    fi
+    if [ "$ttf_sec" -gt 0 ] 2>/dev/null; then
+      upower_ttf="$(fmt_time "$(awk -v s="$ttf_sec" 'BEGIN{printf "%.2f", s/3600}')")"
+      tooltip+=$'\n'"time to full: $upower_ttf"
+    fi
     if [ "$state" = discharging ]; then
       tooltip+=$'\n'"Discharge countdown: $tte_fmt to ${toString thresh.criticalPct}% hibernate target"
     fi
@@ -540,6 +572,71 @@ let
     ${tooltipJson} "<span color='${c.disk}'>󰋊 $label</span>" "$tooltip"
   '';
   swayncClient = "${pkgs.swaynotificationcenter}/bin/swaync-client";
+  airplaneFmt = pkgs.writeShellScript "waybar-airplane-fmt" ''
+    export JQ="${pkgs.jq}/bin/jq" COLOR="${c.fg}"
+    ${builtins.readFile ./airplane.sh}
+  '';
+  # Event-driven airplane-mode pill: hidden when Wi-Fi is unblocked, shows 󰀝
+  # (or 󰀝 󰂯 if Bluetooth is re-enabled inside airplane mode) on rfkill events.
+  airplaneBlock = pkgs.writeShellScript "waybar-airplane" ''
+    rfkill="${pkgs.util-linux}/bin/rfkill"
+    draw() { "$rfkill" --json 2>/dev/null | ${airplaneFmt}; }
+    ${pkgs.coreutils}/bin/stdbuf -oL "$rfkill" event 2>/dev/null | while IFS= read -r _; do
+      while IFS= read -r -t 0.05 _; do :; done
+      draw
+    done
+  '';
+  airplaneMenu = pkgs.writeShellScript "waybar-airplane-menu" ''
+    set -u
+    rfkill="${pkgs.util-linux}/bin/rfkill"
+    jq="${pkgs.jq}/bin/jq"
+    state=$("$rfkill" --json 2>/dev/null) || exit 0
+    bt_blocked=$(printf '%s' "$state" | "$jq" -r '[.rfkilldevices[] | select(.type == "bluetooth") | (.soft == "blocked" or .hard == "blocked")] | any')
+    wifi_blocked=$(printf '%s' "$state" | "$jq" -r '[.rfkilldevices[] | select(.type == "wlan") | (.soft == "blocked" or .hard == "blocked")] | any')
+    bt_opt=$([ "$bt_blocked" = true ] && echo "Turn Bluetooth on" || echo "Turn Bluetooth off")
+    wifi_opt=$([ "$wifi_blocked" = true ] && echo "Turn Wi-Fi on" || echo "Turn Wi-Fi off")
+    choice=$(printf 'Exit airplane mode (unblock all)\n%s\n%s\n' "$bt_opt" "$wifi_opt" \
+      | ${pkgs.fuzzel}/bin/fuzzel --dmenu --prompt 'Radios: ') || exit 0
+    case "$choice" in
+      "Exit airplane mode (unblock all)") "$rfkill" unblock all ;;
+      "Turn Bluetooth on") "$rfkill" unblock bluetooth ;;
+      "Turn Bluetooth off") "$rfkill" block bluetooth ;;
+      "Turn Wi-Fi on") "$rfkill" unblock wifi ;;
+      "Turn Wi-Fi off") "$rfkill" block wifi ;;
+    esac
+  '';
+  barHealth = pkgs.writeShellScript "waybar-bar-health" ''
+    export JQ="${pkgs.jq}/bin/jq"
+    ${builtins.readFile ./bar-health.sh}
+  '';
+  # Restarts waybar.service if any active, powered-on sway output has no
+  # exclusive bar mapped after a short settle window (gtk-layer-shell's 1 s
+  # initial .configure timeout can leave a surface unmapped on resume/hotplug).
+  waybarHeal = pkgs.writeShellScript "waybar-heal" ''
+    set -u
+    systemctl="${pkgs.systemd}/bin/systemctl"
+    swaymsg="${pkgs.sway}/bin/swaymsg"
+    check() {
+      outputs=$($swaymsg -t get_outputs) || return 1
+      workspaces=$($swaymsg -t get_workspaces) || return 1
+      printf '%s\n%s\n' "$outputs" "$workspaces" | ${barHealth}
+    }
+    $systemctl --user is-active --quiet waybar.service || exit 0
+    $systemctl --user is-active --quiet screen-lock.service && exit 0
+    missing=$(check) || exit 0
+    [ -z "$missing" ] && exit 0
+    # Wait past gtk-layer-shell's 1 s .configure timeout so a bar still mapping
+    # on a newly arrived output is not restarted needlessly.
+    for _ in 1 2 3 4; do
+      ${pkgs.coreutils}/bin/sleep 0.5
+      $systemctl --user is-active --quiet waybar.service || exit 0
+      $systemctl --user is-active --quiet screen-lock.service && exit 0
+      missing=$(check) || exit 0
+      [ -z "$missing" ] && exit 0
+    done
+    echo "waybar-heal: missing bar on $(printf '%s' "$missing" | ${pkgs.coreutils}/bin/tr '\n' ' '), restarting waybar.service"
+    $systemctl --user restart waybar.service
+  '';
 in
 {
   programs.waybar = {
@@ -547,6 +644,12 @@ in
     settings =
       let
         bar = {
+          "custom/airplane" = {
+            exec = "${airplaneBlock}";
+            on-click = "${airplaneMenu}";
+            restart-interval = 5;
+            return-type = "json";
+          };
           "custom/audio" = {
             exec = "${audioBlock}";
             interval = 30;
@@ -632,6 +735,7 @@ in
             "sway/mode"
           ];
           modules-right = [
+            "custom/airplane"
             "network"
             "custom/brightness"
             "custom/audio"
@@ -705,6 +809,7 @@ in
         color: ${c.fg};
       }
       /* Each status block is a pill, so adjacent colours never blend. */
+      #custom-airplane,
       #network,
       #custom-brightness,
       #custom-audio,
@@ -737,5 +842,16 @@ in
       #custom-workspaces { margin-left: 4px; }
     '';
     systemd.enable = true;
+  };
+  systemd.user.services.waybar-heal = {
+    Service = {
+      ExecStart = "${waybarHeal}";
+      SuccessExitStatus = "SIGTERM";
+      Type = "oneshot";
+    };
+    Unit = {
+      Description = "Restart Waybar if an active sway output has no mapped bar";
+      PartOf = [ "sway-session.target" ];
+    };
   };
 }

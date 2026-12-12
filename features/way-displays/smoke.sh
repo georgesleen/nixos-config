@@ -25,6 +25,7 @@ no_mirror_ws() { ! swaymsg -t get_workspaces | jq -e 'any(.[]; .name == "0:mirro
 unit_on() { systemctl --user is-active --quiet "$unit"; }
 unit_off() { ! unit_on; }
 focus_on_panel() { swaymsg -t get_workspaces | jq -e --arg i "$INTERNAL" 'any(.[]; .focused and .output == $i)' >/dev/null; }
+bar_mapped() { [ -z "$({ outputs; swaymsg -t get_workspaces; } | sh "$(dirname "$0")/../waybar/bar-health.sh")" ]; }
 
 # wait_for <description> <command...>: passes once the command succeeds, within 5 s.
 wait_for() {
@@ -100,5 +101,6 @@ pick Extend
 wait_for "Extend turns the external back on" active "$ext"
 unplug
 wait_for "the panel is on after the unplug" active "$INTERNAL"
+wait_for "every active output has a mapped bar" bar_mapped
 
 finish
