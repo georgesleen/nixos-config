@@ -11,6 +11,15 @@ in
     description = "Local ports by owner, so a dashboard can find them and two owners cannot collide.";
   };
 
+  options.gs.desktop = {
+    batteryIdle = lib.mkEnableOption "early battery-only panel dim/off idle timers";
+    wifiLabel = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional Wi-Fi adapter name shown at the top of the Waybar Wi-Fi tooltip.";
+    };
+  };
+
   config.assertions = [
     {
       assertion = clashes == [ ];

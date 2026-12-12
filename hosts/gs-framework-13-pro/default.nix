@@ -82,6 +82,11 @@ in
     vulkan-tools
     garbageCollect
   ];
+  # Host-specific desktop options (consumed by swayidle and waybar).
+  gs.desktop = {
+    batteryIdle = true;
+    wifiLabel = "Intel Wi-Fi 7 BE211 320MHz";
+  };
   # Xe3 iGPU VA-API decode via the iHD driver. Without it the only VA backends
   # are Gallium stubs, so Firefox (desktop.nix prefs) and the Steam Remote Play
   # client fall back to CPU software decode.

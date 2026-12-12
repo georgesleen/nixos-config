@@ -25,7 +25,7 @@ let
     ${lib.optionalString config.services.way-displays.enable "${systemctl} --user start --no-block way-displays.service || true"}
     ${lib.optionalString config.programs.waybar.enable "${systemctl} --user restart --no-block waybar-heal.service || true"}
   ''}";
-  batteryIdleEnabled = osConfig.networking.hostName == "gs-framework-13-pro";
+  batteryIdleEnabled = osConfig.gs.desktop.batteryIdle;
   batteryIdle = pkgs.writeShellApplication {
     name = "battery-idle";
     runtimeInputs = with pkgs; [
