@@ -48,15 +48,26 @@ in
     ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{bDeviceClass}=="09", ATTR{power/wakeup}="enabled"
   '';
   # Battery: firmware low-power profile and deepest PCIe link power (measured
-  # 8.3 W -> 6.9 W idle). AC keeps TLP's performance profile and default ASPM.
+  # 8.3 W -> 6.9 W idle), plus xe GPU RPn min_freq (100 MHz) and 1200 MHz cap
+  # on SAV (measured 4.85 W -> 4.25 W quiet idle). AC enables performance
+  # governor, HWP dynamic boost, and ASPM performance (+7% multi-core).
+  services.thermald.enable = true;
   services.tlp.settings = {
     # Battery saver: passive intel_pstate + schedutil enables energy-aware scheduling.
     CPU_DRIVER_OPMODE_ON_AC = "active";
     CPU_DRIVER_OPMODE_ON_BAT = "active";
     CPU_DRIVER_OPMODE_ON_SAV = "passive";
-    CPU_SCALING_GOVERNOR_ON_AC = "powersave";
+    CPU_HWP_DYN_BOOST_ON_AC = 1;
+    CPU_SCALING_GOVERNOR_ON_AC = lib.mkForce "performance";
     CPU_SCALING_GOVERNOR_ON_BAT = "powersave";
     CPU_SCALING_GOVERNOR_ON_SAV = "schedutil";
+    INTEL_GPU_MAX_FREQ_ON_AC = 2500;
+    INTEL_GPU_MAX_FREQ_ON_BAT = 2500;
+    INTEL_GPU_MAX_FREQ_ON_SAV = 1200;
+    INTEL_GPU_MIN_FREQ_ON_AC = 900;
+    INTEL_GPU_MIN_FREQ_ON_BAT = 900;
+    INTEL_GPU_MIN_FREQ_ON_SAV = 100;
+    PCIE_ASPM_ON_AC = "performance";
     PCIE_ASPM_ON_BAT = "powersupersave";
     PCIE_ASPM_ON_SAV = "powersupersave";
     PLATFORM_PROFILE_ON_AC = "performance";
