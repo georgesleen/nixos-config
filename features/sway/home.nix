@@ -169,11 +169,36 @@ let
     ${pkgs.libnotify}/bin/notify-send -t 1000 -h string:x-canonical-private-synchronous:sys-brightness "Brightness" "''${new}%"
   '';
 
-  # Wrapper so clipman --tool=CUSTOM invokes fuzzel with a prompt without
-  # word-splitting issues on --tool-args.
-  clipmanFuzzel = pkgs.writeShellScript "clipman-fuzzel" ''
-    exec ${pkgs.fuzzel}/bin/fuzzel --dmenu --prompt 'Clipboard: ' "$@"
+  cliphistMenu = pkgs.writeShellScript "cliphist-menu" ''
+    PATH="${lib.makeBinPath [ pkgs.coreutils ]}:$PATH"
+    ${builtins.readFile ./cliphist-menu.sh}
   '';
+
+  cliphistMakeThumb = pkgs.writeShellScript "cliphist-make-thumb" ''
+    ${pkgs.cliphist}/bin/cliphist decode "$1" \
+      | ${pkgs.imagemagick}/bin/magick '-[0]' -thumbnail 128x128 "png:$2"
+  '';
+
+  # Super+v clipboard history picker (text + images with cached PNG thumbnails).
+  cliphistPick = pkgs.writeShellApplication {
+    name = "cliphist-pick";
+    runtimeInputs = with pkgs; [
+      cliphist
+      coreutils
+      fuzzel
+      wl-clipboard
+      xdg-utils
+    ];
+    text = ''
+      cache_dir="''${XDG_CACHE_HOME:-$HOME/.cache}/cliphist-thumbs"
+      export CLIPHIST_MAKE_THUMB="${cliphistMakeThumb}"
+      choice=$(cliphist list \
+        | ${cliphistMenu} "$cache_dir" \
+        | fuzzel --dmenu --with-nth='{2..}' --prompt 'Clipboard: ') || exit 0
+      [ -n "$choice" ] || exit 0
+      printf '%s\n' "$choice" | cliphist decode | wl-copy
+    '';
+  };
 
   screenshotScript = pkgs.writeShellApplication {
     name = "screenshot";
@@ -212,8 +237,9 @@ in
         PartOf = [ "sway-session.target" ];
       };
     };
-    services.clipman = {
+    services.cliphist = {
       enable = true;
+      allowImages = true;
     };
     wayland.windowManager.sway = {
       config =
@@ -313,7 +339,7 @@ in
               "--locked XF86MonBrightnessUp" = "exec ${brightnessScript} up";
               "Control+${mod}+t" = "exec kitty";
               "Mod4+Shift+s" = "exec ${screenshotScript}/bin/screenshot region";
-              "Mod4+v" = "exec ${pkgs.clipman}/bin/clipman pick --tool=CUSTOM --tool-args=${clipmanFuzzel}";
+              "Mod4+v" = "exec ${lib.getExe cliphistPick}";
               "Print" = "exec ${screenshotScript}/bin/screenshot full";
             };
           menu = "${pkgs.fuzzel}/bin/fuzzel";

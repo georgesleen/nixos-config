@@ -12,7 +12,6 @@
     slurp
     wl-clipboard
     swayidle
-    clipman
     i3blocks
     libnotify
   ];
