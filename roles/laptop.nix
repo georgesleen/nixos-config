@@ -53,6 +53,7 @@
     "librepods"
     "swaync"
     "wluma"
+    "wlsunset"
     "updates"
     "swayidle"
     "udiskie"

@@ -66,6 +66,10 @@
     setuid = true;
     source = "${pkgs.fuse3}/bin/fusermount3";
   };
+  # Periodic SSD TRIM and bounded journal/coredump storage.
+  services.fstrim.enable = true;
+  services.journald.settings.Journal.SystemMaxUse = lib.mkDefault "500M";
+  systemd.coredump.settings.Coredump.MaxUse = lib.mkDefault "500M";
   # Tailscale daemon. extraSetFlags (not extraUpFlags: that only fires from
   # tailscaled-autoconnect, which is gated on authKeyFile, which we don't set)
   # runs `tailscale set --ssh` as a plain oneshot, no auth key needed.

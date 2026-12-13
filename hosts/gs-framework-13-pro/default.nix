@@ -25,6 +25,23 @@ let
     fi
     exec ${config.nix.package}/bin/nix-collect-garbage "$@"
   '';
+  regreetBackground =
+    pkgs.runCommand "regreet-wallpaper.png" { nativeBuildInputs = [ pkgs.librsvg ]; }
+      ''
+        rsvg-convert -w 3840 -h 2160 "${../../assets/wallpapers/scalable-dark-linux.svg}" -o "$out"
+      '';
+  regreetSwayConfig = pkgs.writeText "regreet-sway-config" ''
+    output eDP-1 scale 1.75
+    input type:keyboard {
+      xkb_layout us
+      xkb_options caps:escape
+    }
+    input type:touchpad {
+      tap enabled
+      natural_scroll enabled
+    }
+    exec "${pkgs.regreet}/bin/regreet; ${pkgs.sway}/bin/swaymsg exit"
+  '';
 in
 {
   # NVMe sits behind Intel VMD when the BIOS enables it; without this the
@@ -106,12 +123,23 @@ in
     "photos"
     "vms"
   ];
+  hardware.sane = {
+    enable = true;
+    extraBackends = [ pkgs.sane-airscan ];
+  };
   # Networking
   networking.hostName = "gs-framework-13-pro";
   networking.hosts = {
     "100.111.59.110" = [ "gs-server" ];
   };
-  networking.networkmanager.enable = true;
+  networking.networkmanager = {
+    enable = true;
+    settings.connectivity = {
+      interval = 300;
+      response = "NetworkManager is online";
+      uri = "http://nmcheck.gnome.org/check_network_status.txt";
+    };
+  };
   # Keep only each profile's current generation; known-good is a separate profile.
   nix.gc.options = "--delete-old";
   nix.optimise.automatic = true;
@@ -152,11 +180,79 @@ in
   # gnome-keyring as a standalone secret service (no gnome-shell needed)
   services.gnome.gnome-keyring.enable = true;
   # Display / Desktop
+  services.displayManager.regreet = {
+    enable = true;
+    cursorTheme = {
+      name = "Adwaita";
+      package = pkgs.adwaita-icon-theme;
+    };
+    extraCss = ''
+      window {
+        background-color: transparent;
+      }
+      box.linked,
+      .background {
+        color: #cdcecf;
+      }
+      grid,
+      box.vertical {
+        background-color: rgba(25, 35, 48, 0.88);
+        border: 1px solid rgba(180, 154, 224, 0.35);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      entry {
+        background-color: rgba(57, 80, 109, 0.35);
+        border: 1px solid rgba(180, 154, 224, 0.45);
+        border-radius: 8px;
+        color: #cdcecf;
+      }
+      button {
+        background-color: rgba(57, 80, 109, 0.45);
+        border-radius: 8px;
+        color: #cdcecf;
+      }
+      button:hover {
+        background-color: rgba(180, 154, 224, 0.35);
+      }
+    '';
+    font = {
+      name = "Inter";
+      package = pkgs.inter;
+      size = 12;
+    };
+    iconTheme = {
+      name = "Adwaita";
+      package = pkgs.adwaita-icon-theme;
+    };
+    settings = {
+      GTK.application_prefer_dark_theme = true;
+      background = {
+        fit = "Cover";
+        path = "${regreetBackground}";
+      };
+      commands = {
+        poweroff = [
+          "systemctl"
+          "poweroff"
+        ];
+        reboot = [
+          "systemctl"
+          "reboot"
+        ];
+      };
+      widget.clock = {
+        format = "%a %b %e  %H:%M";
+        resolution = "500ms";
+        timezone = "local";
+      };
+    };
+    theme.name = "Adwaita-dark";
+  };
   services.greetd = {
     enable = true;
     settings.default_session = {
-      # Sends sway's info-level log to the journal (`journalctl --user -t sway`).
-      command = "${pkgs.tuigreet}/bin/tuigreet --time --remember --cmd '${pkgs.systemd}/bin/systemd-cat --identifier=sway sway --verbose'";
+      command = "${pkgs.dbus}/bin/dbus-run-session ${pkgs.sway}/bin/sway --config ${regreetSwayConfig}";
       user = "greeter";
     };
   };
@@ -172,7 +268,14 @@ in
   };
   services.openssh.enable = true;
   # Services
+  services.automatic-timezoned.enable = true;
+  services.colord.enable = true;
+  services.flatpak.enable = true;
   services.printing.enable = true;
+  services.smartd = {
+    enable = true;
+    notifications.systembus-notify.enable = true;
+  };
   # mDNS: network printer discovery and `.local` name resolution.
   services.avahi = {
     enable = true;
@@ -199,8 +302,6 @@ in
     Restart = "on-failure";
     RestartSec = "3";
   };
-  # Locale
-  time.timeZone = "America/Vancouver";
   # USB permissions
   users.groups.plugdev = { };
   # User account
@@ -213,6 +314,8 @@ in
       "dialout"
       "uucp"
       "podman"
+      "scanner"
+      "lp"
     ];
     isNormalUser = true;
   };
