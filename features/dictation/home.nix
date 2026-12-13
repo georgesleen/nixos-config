@@ -95,6 +95,8 @@ in
     Service = {
       CacheDirectory = "whisper-npu";
       Environment = [
+        # OpenVINO writes ~/intel (telemetry/stats); keep it inside the cache dir.
+        "HOME=%C/whisper-npu"
         "WHISPER_CACHE=%C/whisper-npu"
         "WHISPER_DEVICE=NPU"
         "WHISPER_IDLE_SECONDS=300"
