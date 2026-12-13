@@ -163,7 +163,10 @@ in
   services.udev.extraRules = ''
     ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="sd[a-z]", ATTR{queue/scheduler}="bfq"
   '';
-  sops.age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
+  sops.age = {
+    keyFile = "/var/lib/sops-nix/key.txt";
+    sshKeyPaths = [ ];
+  };
   # The new 8TB backup/media drive (2026-08-27) is LUKS2-encrypted, whole disk
   # (no partition table, single-purpose).
   sops.secrets."backup_drive/luks_passphrase" = { };

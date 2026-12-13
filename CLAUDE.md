@@ -81,15 +81,17 @@ Notes that span features:
 ## Secrets
 
 Managed with [sops-nix](https://github.com/Mic92/sops-nix). `.sops.yaml` lists
-age recipients (one personal key, one per host derived from its SSH host key).
+age recipients (post-quantum hybrid `age1pq1...` keys: one personal key in
+`~/.config/sops/age/keys.txt` and one per host in `/var/lib/sops-nix/key.txt`;
+`gs-server` still uses its legacy SSH-derived key until migrated).
 Encrypted secrets live in `secrets/secrets.yaml`; decrypted values land at
 `/run/secrets/<name>` at activation. Claude is blocked from reading them
 (`features/claude/NOTES.md`).
 
 ```bash
-sops secrets/secrets.yaml                        # edit (decrypts to $EDITOR)
-ssh-to-age -i /etc/ssh/ssh_host_ed25519_key.pub  # onboard a host: derive its age key
-sops updatekeys secrets/secrets.yaml             # re-encrypt for new recipient set
+sops secrets/secrets.yaml                               # edit (decrypts to $EDITOR)
+sudo age-keygen -o /var/lib/sops-nix/key.txt            # onboard a host: generate PQ age key
+sops updatekeys secrets/secrets.yaml                    # re-encrypt for new recipient set
 ```
 
 ## Git hooks
