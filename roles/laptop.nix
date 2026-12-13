@@ -44,6 +44,7 @@
     "waveforms"
     "bashrc-desktop"
     "battery"
+    "bitwarden"
     "claude"
     "darkman"
     "dconf"
