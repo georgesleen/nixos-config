@@ -58,7 +58,9 @@ let
 
   # Shared with every other host here, so a new device is added in one place.
   authorizedKeys = pkgs.writeText "authorized_keys" (
-    lib.concatMapStrings (key: key + "\n") (import ../../keys/authorized.nix)
+    lib.concatMapStrings (key: key + "\n") (
+      builtins.filter (k: !(lib.hasPrefix "ssh-mldsa" k)) (import ../../keys/authorized.nix)
+    )
   );
 
   files = pkgs.runCommand "gs-pi1-parents-files" { } ''

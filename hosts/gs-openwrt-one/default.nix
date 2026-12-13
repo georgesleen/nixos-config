@@ -83,7 +83,9 @@ let
   # uci-defaults do not re-run on a settings-keeping sysupgrade, but this file
   # is copied by the ImageBuilder itself, so a reflash always re-asserts it.
   authorizedKeys = pkgs.writeText "authorized_keys" (
-    lib.concatMapStrings (key: key + "\n") (import ../../keys/authorized.nix)
+    lib.concatMapStrings (key: key + "\n") (
+      builtins.filter (k: !(lib.hasPrefix "ssh-mldsa" k)) (import ../../keys/authorized.nix)
+    )
   );
 
   # /etc/uci-defaults/* run once on first boot (of a fresh flash) and then
