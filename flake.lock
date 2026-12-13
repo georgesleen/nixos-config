@@ -241,11 +241,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795069415,
-        "narHash": "sha256-jgq029XF+nUEtZ9htLQvG88Tv+IXStZwTzxUWnCz8+U=",
+        "lastModified": 1797197588,
+        "narHash": "sha256-43P2BiBikGVS40eepcyGH/3Gw/YOe0YJ60zYc3GJ4/M=",
         "ref": "refs/heads/main",
-        "rev": "a92ee536fc8eb7c800a5c91ac715dae73ac4a329",
-        "revCount": 181,
+        "rev": "10b12777cedfa9aa4b1c50d46f70900ea3b9934a",
+        "revCount": 182,
         "type": "git",
         "url": "file:///home/george-sleen/Documents/projects/nixos-pi4"
       },
