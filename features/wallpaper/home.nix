@@ -126,7 +126,9 @@ in
   systemd.user.services.awww-daemon = {
     Install.WantedBy = [ "sway-session.target" ];
     Service = {
-      ExecStart = "${pkgs.awww}/bin/awww-daemon";
+      # --no-cache: awww omits --fill-color from its cache, so its startup
+      # restore races wallpaper-refresh and paints black letterbox bars.
+      ExecStart = "${pkgs.awww}/bin/awww-daemon --no-cache";
       Restart = "on-failure";
     };
     Unit = {
