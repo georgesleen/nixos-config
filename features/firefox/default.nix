@@ -39,6 +39,8 @@ in
       "media.ffmpeg.vaapi.enabled" = true;
       # Force it on even when Firefox detects a potentially problematic GPU
       "media.hardware-video-decoding.force-enabled" = true;
+      # Use xdg-desktop-portal for the file picker so it matches GTK/Qt/Electron apps.
+      "widget.use-xdg-desktop-portal.file-picker" = 1;
     };
   };
 }

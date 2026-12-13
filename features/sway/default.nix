@@ -4,8 +4,11 @@
 
 {
   environment.sessionVariables = {
+    # Route GTK and Qt file choosers through xdg-desktop-portal-gtk for one uniform picker.
+    GTK_USE_PORTAL = "1";
     MOZ_ENABLE_WAYLAND = "1";
     NIXOS_OZONE_WL = "1";
+    QT_QPA_PLATFORMTHEME = "xdgdesktopportal";
   };
   environment.systemPackages = with pkgs; [
     grim
