@@ -2,7 +2,8 @@
 #
 # `repo` and `rev` pin a Hugging Face commit. `model` is the main GGUF (the
 # first part of a split), `files` lists further parts, and `settings` holds
-# llama-server flags for this model only.
+# llama-server flags for this model only. A `mirrorOnly` model is kept on the
+# gs-pi4 model mirror but not on this host.
 let
   gemmaSampling = {
     temp = 1.0;
@@ -30,6 +31,17 @@ in
     model = "gemma-4-E4B_q4_0-it.gguf";
     mmproj = "gemma-4-E4B-it-mmproj.gguf";
     settings = gemmaSampling;
+  };
+  "mistral-5-nano" = {
+    repo = "unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF";
+    rev = "230bd63684ec5070de38c6feecec8ce2767de429";
+    model = "UD-Q4_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00001-of-00002.gguf";
+    files = [ "UD-Q4_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00002-of-00002.gguf" ];
+    mmproj = "mmproj-F16.gguf";
+    draft = "mtp-NemoChonk-Nano-95B-A7B-Preview-Q8_0.gguf";
+    # Needs about 64 GB of RAM.
+    mirrorOnly = true;
+    settings.spec-type = "draft-mtp";
   };
   "qwen3.8-27b" = {
     repo = "unsloth/Qwen3.8-27B-GGUF";

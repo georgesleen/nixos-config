@@ -105,6 +105,18 @@ in
       "x-systemd.device-timeout=90s"
     ];
   };
+  # The model mirror: its own subvolume, outside the media quota.
+  fileSystems."/srv/models" = {
+    device = "/dev/mapper/backup";
+    fsType = "btrfs";
+    options = [
+      "subvol=models"
+      "noatime"
+      "nofail"
+      "x-systemd.automount"
+      "x-systemd.device-timeout=90s"
+    ];
+  };
   # sd-image.nix imports profiles/all-hardware.nix which sets enableAllHardware=true,
   # adding Rockchip/sun4i/etc. modules (dw-hdmi, dw-mipi-dsi, ...) that don't exist in
   # the RPi kernel. makeModulesClosure hard-fails on any listed-but-absent module.
@@ -117,7 +129,10 @@ in
     # Host-specific service modules live in the private nixos-pi4 input.
     inputs.nixos-pi4.nixosModules.gs-pi4
   ]
-  ++ import ../../lib/features.nix [ "pi-api" ];
+  ++ import ../../lib/features.nix [
+    "model-mirror"
+    "pi-api"
+  ];
   networking.hostName = "gs-pi4";
   networking.networkmanager.enable = true;
   # 29 GB SD: keep the store from filling. Auto-GC old generations weekly, and
@@ -187,7 +202,7 @@ in
       ];
       # No `before` on the mounts, for the same cycle reason as
       # cryptsetup-backup above.
-      description = "Ensure the media/state/snapshot/containers subvolumes and quotas exist";
+      description = "Ensure the media/state/snapshot/containers/models subvolumes and quotas exist";
       path = with pkgs; [
         btrfs-progs
         coreutils
@@ -198,7 +213,7 @@ in
         top=$(mktemp -d)
         trap 'umount "$top" 2>/dev/null || true; rmdir "$top" 2>/dev/null || true' EXIT
         mount -o subvolid=5 /dev/mapper/backup "$top"
-        for sub in media state snapshot containers; do
+        for sub in media state snapshot containers models; do
           if [ ! -e "$top/$sub" ]; then
             btrfs subvolume create "$top/$sub"
           fi

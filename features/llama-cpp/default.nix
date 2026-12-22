@@ -9,22 +9,9 @@
 
 let
   modelsDir = "/var/lib/llama-cpp/models";
-  models = import ./models.nix;
-  filesOf =
-    m:
-    [ m.model ]
-    ++ m.files or [ ]
-    ++ lib.optional (m ? mmproj) m.mmproj
-    ++ lib.optional (m ? draft) m.draft;
+  fetch = import ./fetch.nix { inherit lib pkgs; };
+  models = lib.filterAttrs (_: m: !(m.mirrorOnly or false)) (import ./models.nix);
   local = m: file: "${modelsDir}/${m.repo}/${file}";
-  manifest = pkgs.writeText "llama-models.tsv" (
-    lib.concatMapStrings (
-      m:
-      lib.concatMapStrings (
-        file: "https://huggingface.co/${m.repo}/resolve/${m.rev}/${file}\t${m.repo}/${file}\n"
-      ) (filesOf m)
-    ) (lib.attrValues models)
-  );
   preset =
     _: m:
     {
@@ -53,23 +40,11 @@ let
       // lib.mapAttrs preset models
     )
   );
-  fetchPlan = pkgs.writeShellScript "models-fetch" (builtins.readFile ./models-fetch.sh);
-  fetchRun = pkgs.writeShellApplication {
+  fetchRun = fetch.fetcher {
     name = "llama-models-fetch";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.curl
-    ];
-    text = ''
-      MODELS_DIR=${modelsDir} ${fetchPlan} <${manifest} |
-        while IFS="$(printf '\t')" read -r url path; do
-          dest="${modelsDir}/$path"
-          mkdir -p "$(dirname "$dest")"
-          echo "fetching $path"
-          curl --fail --location --retry 5 --continue-at - --output "$dest.part" "$url"
-          mv "$dest.part" "$dest"
-        done
-    '';
+    inherit models;
+    dir = modelsDir;
+    mirror = "https://models.media.georgesleen.com";
   };
   # Yields CPU and NVMe I/O to interactive desktop apps.
   background = {
@@ -103,7 +78,7 @@ in
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
-    restartTriggers = [ manifest ];
+    restartTriggers = [ (fetch.manifest models) ];
     serviceConfig = background // {
       ExecStart = lib.getExe fetchRun;
       Group = "llama-cpp";
