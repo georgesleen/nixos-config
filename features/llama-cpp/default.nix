@@ -110,7 +110,7 @@ in
       ProtectHome = true;
       ProtectSystem = "strict";
       StateDirectory = "llama-cpp";
-      Type = "oneshot";
+      Type = "exec";
       User = "llama-cpp";
     };
   };
