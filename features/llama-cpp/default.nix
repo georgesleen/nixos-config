@@ -44,7 +44,7 @@ let
     name = "llama-models-fetch";
     inherit models;
     dir = modelsDir;
-    mirror = "https://models.media.georgesleen.com";
+    mirrors = [ "https://models.media.georgesleen.com" ];
   };
   # Yields CPU and NVMe I/O to interactive desktop apps.
   background = {
@@ -56,6 +56,9 @@ let
 in
 {
   gs.ports.llama-cpp = 8080;
+  gs.ports.llama-models-share = 8081;
+  # Lets the gs-pi4 model mirror copy these files over the tailnet.
+  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ config.gs.ports.llama-models-share ];
   services.llama-cpp = {
     enable = true;
     settings = {
@@ -78,7 +81,7 @@ in
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
-    restartTriggers = [ (fetch.manifest models) ];
+    restartTriggers = [ (fetch.manifest { inherit models; }) ];
     serviceConfig = background // {
       ExecStart = lib.getExe fetchRun;
       Group = "llama-cpp";
@@ -87,6 +90,21 @@ in
       StateDirectory = "llama-cpp";
       Type = "exec";
       User = "llama-cpp";
+    };
+  };
+  systemd.services.llama-models-share = {
+    description = "Serve the llama-server GGUF models to the tailnet";
+    after = [ "network.target" ];
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig = background // {
+      DynamicUser = true;
+      ExecStart = "${lib.getExe pkgs.darkhttpd} ${modelsDir} --port ${toString config.gs.ports.llama-models-share} --no-server-id";
+      NoNewPrivileges = true;
+      PrivateDevices = true;
+      PrivateTmp = true;
+      ProtectHome = true;
+      ProtectSystem = "strict";
+      Restart = "on-failure";
     };
   };
   users.groups.llama-cpp = { };

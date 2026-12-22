@@ -16,9 +16,17 @@ let
     name = "model-mirror-fetch";
     models = import ../llama-cpp/models.nix;
     inherit dir;
-    curlArgs = [
+    # The laptop has every model it runs; only mirror-only models come from Hugging Face.
+    mirrors = [ "http://gs-framework-13-pro.tail9e6fba.ts.net:8081" ];
+    upstream = m: m.mirrorOnly or false;
+    deferUpstream = true;
+    mirrorCurlArgs = [
       "--limit-rate"
-      "4M"
+      "20M"
+    ];
+    upstreamCurlArgs = [
+      "--limit-rate"
+      "2M"
     ];
     statusFile = "${statusDir}/status.json";
   };
@@ -30,7 +38,7 @@ in
       description = "Download missing GGUF models into the model mirror";
       timer = {
         OnBootSec = "30min";
-        OnCalendar = "daily";
+        OnCalendar = "00/6:00";
         Persistent = true;
       };
       service = {
