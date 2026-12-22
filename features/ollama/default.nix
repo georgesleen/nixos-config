@@ -22,6 +22,8 @@
       "gemma4:26b-a4b-it-qat"
       "gemma4:e4b"
       "huihui_ai/gemma-4-abliterated:26b"
+      "qwen3.8:27b-mtp-q4_K_M"
+      "qwen4:35b-a3b"
     ];
   };
   # Yield CPU and NVMe I/O to interactive desktop apps (sway, Firefox) during
