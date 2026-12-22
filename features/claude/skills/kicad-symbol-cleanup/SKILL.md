@@ -15,19 +15,42 @@ KiCad-idiomatic symbols that pass `make validate` and look clean on schematics.
 
 ## 1. Functional Pin Layout
 
-- **Power flow left → right across the top**: place primary power input (`IN`,
-  `VIN`, `VS`) at top-left and primary power output (`OUT`, `VOUT`, `SRC`)
-  directly across at top-right so power rails run straight horizontally.
+- **Start from the datasheet's "Simplified Schematic" / "Typical Application"**:
+  use the datasheet's application diagram as the primary reference for which
+  side and vertical order each pin belongs on so external passives wire straight
+  in with minimal crossings (e.g. on a buck converter: `VIN`, `EN`, `SS/TR`,
+  `RT/CLK`, `COMP` on the left; `PWRGD`, `BOOT` *above* `PH`/`SW`, and
+  `VSENSE`/`FB` below `PH`/`SW` on the right).
+- **Power flow left → right**: place primary power input (`IN`, `VIN`, `VS`) at
+  top-left and primary power output (`OUT`, `VOUT`, `PH`/`SW`, `SRC`) on the
+  right so power rails flow cleanly left-to-right.
 - **Ground at the bottom**: place `GND` centered on the bottom edge pointing up
-  (`angle 90`), so a single ground symbol drops cleanly beneath it.
+  (`angle 90`), so a single ground symbol drops cleanly beneath it (even when a
+  datasheet's simplified schematic draws `GND` on a side edge). Stack thermal
+  exposed pads (`EP`) hidden at the same coordinate as `GND` when internally or
+  always tied to `GND`.
+- **Space passive-bridged pin pairs to exact passive symbol height (`7.62 mm`)**:
+  resistors (`GS_Resistor_*`) and capacitors (`GS_Capacitor_*`) in
+  `gs-kicad-lib` have a pin-to-pin span of **`7.62 mm`** (`+3.81` to `-3.81`,
+  i.e. `3 × 2.54 mm`). Size vertical spacing between pins bridged by a resistor
+  divider or cap to **exact `7.62 mm`** so the divider fits straight on-grid
+  with zero wire jogs:
+  - `VOUT` / `PH` (`SW`) → `FB` / `VSENSE` / `ADJ`: **`7.62 mm`** (fits `R_top`
+    of the feedback divider directly between the output rail and `FB`).
+  - `VIN` → `EN` (when `EN` takes a UVLO divider from `VIN`): **`7.62 mm`**.
+  - `BOOT` / `BST` → `PH` / `SW`: **`7.62 mm`** (`BOOT` above `PH`, fitting
+    either a vertical or horizontal bootstrap capacitor cleanly).
 - **Functional grouping with breathing room** (strict 2.54 mm grid, 2.54 mm pin
   length):
   - **Left side**: input power, enable/UVLO/OVLO threshold dividers (right below
-    `IN`/`VS`), current-limit/timer passives near bottom-left, `NC` pins tucked
-    at bottom-left.
-  - **Right side**: output power, open-drain status flags (`PG`, `~{FLT}`),
-    gate-drive/charge-pump pins (`GATE`, `VCAP`), output slew-rate (`DVDT`).
-  - Leave at least 2.54–5.08 mm gaps between functional groups.
+    `IN`/`VS`), configuration/compensation/timer passives clustered near
+    bottom-left (`SS/TR`, `RT/CLK`, `COMP` in order so the widest RC network sits
+    lowest with clear space to `GND`), `NC` pins tucked at bottom-left.
+  - **Right side**: status flags (`PWRGD`/`PG`, `~{FLT}`), bootstrap/gate-drive
+    pins (`BOOT` above `PH`, `GATE`, `VCAP`), output power, feedback (`FB` /
+    `VSENSE`).
+  - Leave at least 2.54–5.08 mm gaps between unrelated functional groups (and
+    `≥ 7.62 mm` below an `EN` UVLO divider before lower passives).
 - **Electrical pin types**: replace EasyEDA's `unspecified` on every pin with
   proper KiCad types (`power_in`, `power_out`, `input`, `output`,
   `open_collector`, `bidirectional`, `passive`, `no_connect`). Rename `N.C` to
