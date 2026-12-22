@@ -76,7 +76,7 @@ writeShellApplication {
       done
       [ ''${#moved[@]} -gt 0 ] || return 0
       # Only auto-name in the background --loop daemon; one-shot callers
-      # (md-photo-pick) prompt for a name themselves and should not block on Ollama.
+      # (md-photo-pick) prompt for a name themselves and should not block on llama-server.
       if [ "$loop" -eq 1 ]; then
         photo-name "''${moved[@]}" || true
       fi

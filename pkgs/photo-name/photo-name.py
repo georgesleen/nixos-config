@@ -1,4 +1,4 @@
-"""Rename photos and videos to YYYY-MM-DD_description.ext, described by a vision model in Ollama."""
+"""Rename photos and videos to YYYY-MM-DD_description.ext, described by a vision model on llama-server."""
 
 import argparse
 import base64
@@ -34,7 +34,7 @@ EXIF_DATE = re.compile(r"^(\d{4})[:-](\d{2})[:-](\d{2})")
 DATE_TAGS = ["-DateTimeOriginal", "-CreateDate", "-DateCreated", "-MediaCreateDate", "-CreationDate"]
 MAX_SLUG_CHARS = 60
 PREVIEW_PIXELS = 1024
-# Ollama 0.40 with Gemma 4 keeps host memory for each distinct image until the model unloads.
+# Groups between model unloads, which bound the server memory that cached image prompts hold.
 UNLOAD_EVERY = 100
 PROMPT = (
     "Name this photo for a file name. Reply with 2 to 6 lowercase words that say what it shows, "
@@ -186,33 +186,55 @@ def preview_jpeg(path, out):
 
 def describe(jpeg, host, model):
     """Return the model's short description of a JPEG."""
+    image = "data:image/jpeg;base64," + base64.b64encode(jpeg.read_bytes()).decode()
     body = {
         "model": model,
-        "prompt": PROMPT,
-        "images": [base64.b64encode(jpeg.read_bytes()).decode()],
-        "stream": False,
-        "think": False,
-        "keep_alive": "1m",
-        "format": {
-            "type": "object",
-            "properties": {"description": {"type": "string"}},
-            "required": ["description"],
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": PROMPT},
+                    {"type": "image_url", "image_url": {"url": image}},
+                ],
+            }
+        ],
+        "chat_template_kwargs": {"enable_thinking": False},
+        "max_tokens": 64,
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "photo_name",
+                "schema": {
+                    "type": "object",
+                    "properties": {"description": {"type": "string"}},
+                    "required": ["description"],
+                },
+            },
         },
-        "options": {"temperature": 0, "num_ctx": 2048},
+        "temperature": 0,
     }
     request = urllib.request.Request(
-        f"{host}/api/generate", json.dumps(body).encode(), {"Content-Type": "application/json"}
+        f"{host}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"}
     )
     with urllib.request.urlopen(request, timeout=600) as response:
-        return json.loads(json.load(response)["response"])["description"]
+        content = json.load(response)["choices"][0]["message"]["content"]
+    return json.loads(content)["description"]
 
 
 def unload(host, model):
-    """Ask Ollama to unload a model now."""
-    body = json.dumps({"model": model, "keep_alive": 0}).encode()
-    request = urllib.request.Request(f"{host}/api/generate", body, {"Content-Type": "application/json"})
+    """Ask the llama-server router to unload a model now."""
+    body = json.dumps({"model": model}).encode()
+    request = urllib.request.Request(f"{host}/models/unload", body, {"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=60):
         pass
+
+
+def try_unload(host, model):
+    """Unload a model, reporting a failure without raising it."""
+    try:
+        unload(host, model)
+    except OSError as err:
+        print(f"photo-name: unload {model}: {err}", file=sys.stderr)
 
 
 def name_group(files, into, host, model, dry_run):
@@ -256,22 +278,22 @@ def main(argv):
     parser.add_argument("--into", help="move named files to this directory")
     parser.add_argument("--dry-run", action="store_true", help="print the new names only")
     args = parser.parse_args(argv)
-    host = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
+    host = os.environ.get("PHOTO_NAME_HOST", "http://127.0.0.1:8080")
     if "://" not in host:
         host = f"http://{host}"
-    model = os.environ.get("PHOTO_NAME_MODEL", "gemma4:26b-a4b-it-qat")
+    model = os.environ.get("PHOTO_NAME_MODEL", "gemma-4-26b-a4b-qat")
     failed = 0
+    count = 0
     for count, files in enumerate(groups(media_files(args.paths)), 1):
         if count % UNLOAD_EVERY == 0:
-            try:
-                unload(host, model)
-            except OSError as err:
-                print(f"photo-name: unload {model}: {err}", file=sys.stderr)
+            try_unload(host, model)
         try:
             for old, new in name_group(files, args.into, host, model, args.dry_run):
                 print(f"{old} -> {new}", flush=True)
         except Exception:  # noqa: BLE001
             failed += 1
+    if count % UNLOAD_EVERY:
+        try_unload(host, model)
     return 1 if failed else 0
 
 

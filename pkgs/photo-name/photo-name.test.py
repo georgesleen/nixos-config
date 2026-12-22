@@ -134,18 +134,38 @@ class MediaFilesTests(unittest.TestCase):
 
 
 class UnloadTests(unittest.TestCase):
-    def test_model_unloads_once_per_unload_every_groups(self):
+    def unloads_for(self, count):
         unloads = []
         saved = photo.name_group, photo.unload
         photo.name_group = lambda files, *rest: []
         photo.unload = lambda host, model: unloads.append(model)
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                touch(tmp, *(f"IMG_{n:04}.jpeg" for n in range(2 * photo.UNLOAD_EVERY + 1)))
+                touch(tmp, *(f"IMG_{n:04}.jpeg" for n in range(count)))
                 photo.main([tmp])
         finally:
             photo.name_group, photo.unload = saved
-        self.assertEqual(len(unloads), 2)
+        return len(unloads)
+
+    def test_model_unloads_every_unload_every_groups_and_at_the_end(self):
+        self.assertEqual(self.unloads_for(2 * photo.UNLOAD_EVERY + 1), 3)
+
+    def test_a_run_ending_on_a_periodic_unload_does_not_unload_twice(self):
+        self.assertEqual(self.unloads_for(photo.UNLOAD_EVERY), 1)
+
+    def test_a_short_run_still_unloads_once(self):
+        self.assertEqual(self.unloads_for(1), 1)
+
+    def test_an_empty_run_does_not_unload(self):
+        self.assertEqual(self.unloads_for(0), 0)
+
+    def test_a_failed_unload_does_not_stop_the_run(self):
+        saved = photo.unload
+        photo.unload = lambda host, model: (_ for _ in ()).throw(OSError("refused"))
+        try:
+            photo.try_unload("", "m")
+        finally:
+            photo.unload = saved
 
 
 class NameGroupTests(unittest.TestCase):
