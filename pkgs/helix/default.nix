@@ -23,7 +23,6 @@ let
     # buildRustPackage converts `buildFeatures` into `cargoBuildFlags` before
     # mkDerivation, so overrideAttrs must append to cargoBuildFlags directly.
     cargoBuildFlags = (old.cargoBuildFlags or [ ]) ++ [ "--features=steel" ];
-    patches = (old.patches or [ ]) ++ [ ./steel-drop-sync-changes.patch ];
   });
 in
 {
