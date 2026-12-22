@@ -24,7 +24,6 @@ in
       ms-toolsai.vscode-jupyter-slideshow
       ms-python.python
       ms-python.vscode-pylance
-      github.copilot-chat
     ];
   };
 }
