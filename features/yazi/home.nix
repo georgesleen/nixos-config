@@ -37,6 +37,9 @@ in
       sort_by = "mtime";
       sort_reverse = true;
     };
+    plugins = {
+      inherit (pkgs.yaziPlugins) wl-clipboard;
+    };
     keymap.mgr.prepend_keymap = [
       {
         desc = "Jump to a file or directory via fzf";
@@ -50,6 +53,14 @@ in
           "t"
         ];
         run = "shell 'taildrop-send %s' --orphan";
+      }
+      {
+        desc = "Copy to system clipboard";
+        on = [
+          "c"
+          "y"
+        ];
+        run = "plugin wl-clipboard";
       }
     ];
     package = null;
