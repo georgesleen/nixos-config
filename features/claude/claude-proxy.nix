@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  osConfig,
   pkgs,
   ...
 }:
@@ -34,17 +35,17 @@ let
           ];
       api-keys.openai-compatibility = [
         {
-          name = "ollama";
-          base-url = "http://127.0.0.1:11434/v1";
-          keys = [ { api-key = "ollama"; } ];
+          name = "llama-cpp";
+          base-url = "http://127.0.0.1:${toString osConfig.gs.ports.llama-cpp}/v1";
+          keys = [ { api-key = "none"; } ];
           models = [
             {
-              name = "gemma4:26b-a4b-it-qat";
-              alias = "ollama-gemma";
+              name = "gemma-4-26b-a4b-qat";
+              alias = "local-gemma";
             }
             {
-              name = "huihui_ai/gemma-4-abliterated:26b";
-              alias = "ollama-gemma-abliterated";
+              name = "gemma-4-26b-a4b-abliterated";
+              alias = "local-gemma-abliterated";
             }
           ];
         }
@@ -99,7 +100,7 @@ let
             ANTHROPIC_DEFAULT_OPUS_MODEL = "";
             ANTHROPIC_DEFAULT_SONNET_MODEL = "";
             ANTHROPIC_DEFAULT_HAIKU_MODEL = "";
-            CLAUDE_CODE_MAX_CONTEXT_TOKENS = if lib.hasPrefix "claude-ollama" name then "32768" else "1000000";
+            CLAUDE_CODE_MAX_CONTEXT_TOKENS = if lib.hasPrefix "claude-local" name then "32768" else "1000000";
             CLAUDE_CODE_AUTO_MODE_MODEL = "gpt-6.1-sol";
             CLAUDE_CODE_AUTO_MODE_SERVER = "0";
             CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1";
@@ -136,11 +137,11 @@ in
     proxy
     login
     (launcher "claude-codex" "claude-fable-5-dd-los-1.6-tpg[1m]")
-    (launcher "claude-ollama" "ollama-gemma")
-    (launcher "claude-ollama-abliterated" "ollama-gemma-abliterated")
+    (launcher "claude-local" "local-gemma")
+    (launcher "claude-local-abliterated" "local-gemma-abliterated")
   ];
   systemd.user.services.claude-proxy = lib.mkIf pkgs.stdenv.hostPlatform.isx86_64 {
-    Unit.Description = "Loopback Claude Code gateway for Codex OAuth and Ollama";
+    Unit.Description = "Loopback Claude Code gateway for Codex OAuth and llama-server";
     Service = {
       ExecStart = "${serve}/bin/claude-proxy-serve";
       RuntimeDirectory = "claude-proxy";

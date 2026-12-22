@@ -61,7 +61,7 @@ in
     # kernel's 16x32 default, so the size must be set in the kernel.
     "fbcon=font:VGA8x16"
     # Limits the TTM pool to 512 MiB. Pooled pages count as used in Vulkan's free
-    # memory, so Ollama would otherwise split later model loads onto the CPU.
+    # memory, so llama.cpp would otherwise split later model loads onto the CPU.
     "ttm.page_pool_size=131072"
   ];
   # This host starts with no NVRAM boot entry, so the first boot comes up via
@@ -119,7 +119,7 @@ in
   ]
   ++ import ../../lib/features.nix [
     "dictation"
-    "ollama"
+    "llama-cpp"
     "photos"
     "vms"
   ];
@@ -258,14 +258,9 @@ in
   };
   # Both USB4 domains are at security level `user`, so docks need boltd to authorize.
   services.hardware.bolt.enable = true;
-  services.ollama = {
-    environmentVariables = {
-      # Select one B390 device rather than duplicate Vulkan ICD entries.
-      GGML_VK_VISIBLE_DEVICES = "0";
-      OLLAMA_IGPU_ENABLE = "1";
-    };
-    package = pkgs.ollama-vulkan;
-  };
+  services.llama-cpp.package = pkgs.llama-cpp-vulkan;
+  # Selects one B390 device rather than duplicate Vulkan ICD entries.
+  systemd.services.llama-cpp.environment.GGML_VK_VISIBLE_DEVICES = "0";
   services.openssh.enable = true;
   # Services
   services.automatic-timezoned.enable = true;
@@ -334,7 +329,9 @@ in
         HF_HOME = "/var/lib/open-webui/hf_home";
         HOME = "/var/lib/open-webui";
         HOST = "127.0.0.1";
-        OLLAMA_BASE_URL = "http://127.0.0.1:11434";
+        ENABLE_OLLAMA_API = "False";
+        OPENAI_API_BASE_URL = "http://127.0.0.1:${toString config.gs.ports.llama-cpp}/v1";
+        OPENAI_API_KEY = "none";
         PORT = "18080";
         SCARF_NO_ANALYTICS = "True";
         SENTENCE_TRANSFORMERS_HOME = "/var/lib/open-webui/transformers_home";
@@ -346,7 +343,7 @@ in
         WHISPER_MODEL_DIR = "/var/lib/open-webui/data/cache/whisper/models";
       };
       extraOptions = [
-        # Share Ollama's loopback without publishing WebUI on the LAN.
+        # Share llama-server's loopback without publishing WebUI on the LAN.
         "--network=host"
         "--cap-drop=ALL"
         "--mount=type=bind,source=/var/lib/private/open-webui/.webui_secret_key,target=/app/backend/.webui_secret_key,readonly"

@@ -24,6 +24,7 @@ let
   module = import ./claude-proxy.nix {
     config.xdg.stateHome = "/unused";
     lib = pkgs.lib;
+    osConfig.gs.ports.llama-cpp = 8080;
     pkgs = pkgs // {
       claude-code = claudeStub;
       systemd = commandStub "systemctl";
@@ -34,8 +35,8 @@ let
     package:
     builtins.elem package.name [
       "claude-codex"
-      "claude-ollama"
-      "claude-ollama-abliterated"
+      "claude-local"
+      "claude-local-abliterated"
     ]
   ) module.home.packages;
 in

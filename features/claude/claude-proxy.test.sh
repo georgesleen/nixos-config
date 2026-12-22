@@ -24,8 +24,8 @@ for launcher in "$@"; do
   name=${launcher##*/}
   case "$name" in
     claude-codex) model='claude-fable-5-dd-los-1.6-tpg[1m]'; context=1000000 ;;
-    claude-ollama) model=ollama-gemma; context=32768 ;;
-    claude-ollama-abliterated) model=ollama-gemma-abliterated; context=32768 ;;
+    claude-local) model=local-gemma; context=32768 ;;
+    claude-local-abliterated) model=local-gemma-abliterated; context=32768 ;;
   esac
   : > "$CLAUDE_PROXY_TEST_CAPTURE/commands"
   check_exit "$name launches" 0 "$launcher" agents --json
