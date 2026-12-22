@@ -33,7 +33,7 @@ FOLDER_MONTH = re.compile(r"^(\d{4})-(\d{2})$")
 EXIF_DATE = re.compile(r"^(\d{4})[:-](\d{2})[:-](\d{2})")
 DATE_TAGS = ["-DateTimeOriginal", "-CreateDate", "-DateCreated", "-MediaCreateDate", "-CreationDate"]
 MAX_SLUG_CHARS = 60
-PREVIEW_PIXELS = 768
+PREVIEW_PIXELS = 1024
 # Ollama 0.40 with Gemma 4 keeps host memory for each distinct image until the model unloads.
 UNLOAD_EVERY = 100
 PROMPT = (
@@ -259,7 +259,7 @@ def main(argv):
     host = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
     if "://" not in host:
         host = f"http://{host}"
-    model = os.environ.get("PHOTO_NAME_MODEL", "gemma4:e4b")
+    model = os.environ.get("PHOTO_NAME_MODEL", "gemma4:26b-a4b-it-qat")
     failed = 0
     for count, files in enumerate(groups(media_files(args.paths)), 1):
         if count % UNLOAD_EVERY == 0:
