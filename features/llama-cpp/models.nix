@@ -1,0 +1,60 @@
+# GGUF models served by the llama-server router, one preset each.
+#
+# `repo` and `rev` pin a Hugging Face commit. `model` is the main GGUF (the
+# first part of a split), `files` lists further parts, and `settings` holds
+# llama-server flags for this model only.
+let
+  gemmaSampling = {
+    temp = 1.0;
+    top-k = 64;
+    top-p = 0.95;
+  };
+in
+{
+  "gemma-4-26b-a4b-qat" = {
+    repo = "google/gemma-4-26B-A4B-it-qat-q4_0-gguf";
+    rev = "d1c082be9cf3c8a514acf63b8761f4b41935842e";
+    model = "gemma-4-26B_q4_0-it.gguf";
+    mmproj = "gemma-4-26B-it-mmproj.gguf";
+    settings = gemmaSampling;
+  };
+  "gemma-4-26b-a4b-abliterated" = {
+    repo = "huihui-ai/Huihui-gemma-4-26B-A4B-it-qat-q4_0-unquantized-abliterated-GGUF";
+    rev = "6cd6fd4d423acb18e05f1f808958d14db5226ac1";
+    model = "Huihui-gemma-4-26B-A4B-it-qat-q4_0-unquantized-abliterated-Q4_K.gguf";
+    settings = gemmaSampling;
+  };
+  "gemma-4-e4b-qat" = {
+    repo = "google/gemma-4-E4B-it-qat-q4_0-gguf";
+    rev = "4b4a2c1d584be7264f87aac328a1bc739ce81b6c";
+    model = "gemma-4-E4B_q4_0-it.gguf";
+    mmproj = "gemma-4-E4B-it-mmproj.gguf";
+    settings = gemmaSampling;
+  };
+  "qwen3.8-27b" = {
+    repo = "unsloth/Qwen3.8-27B-GGUF";
+    rev = "4af51b3542f775b0a8e4b310bfb3f17e01c306c9";
+    model = "Qwen3.8-27B-UD-Q4_K_M.gguf";
+    settings = {
+      spec-type = "draft-mtp";
+      temp = 0.6;
+      top-k = 20;
+      top-p = 0.95;
+    };
+  };
+  "qwen4-35b-a3b" = {
+    repo = "unsloth/Qwen4-35B-A3B-GGUF";
+    rev = "3260a77d6f04ad2a5b227b1915b6a1d148140fad";
+    model = "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf";
+    files = [ "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf" ];
+    mmproj = "mmproj-F32.gguf";
+    settings = {
+      # The Engram table: memory-mapped on the CPU side, read a few rows per token.
+      override-tensor = "per_layer_token_embd=CPU";
+      spec-type = "draft-mtp";
+      temp = 0.6;
+      top-k = 20;
+      top-p = 0.95;
+    };
+  };
+}
