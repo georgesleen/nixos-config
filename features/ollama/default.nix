@@ -14,6 +14,8 @@
       # Roughly halves KV-cache memory at a negligible quality cost.
       OLLAMA_KV_CACHE_TYPE = "q8_0";
       OLLAMA_MAX_LOADED_MODELS = "1";
+      # Leave CPU threads free for sway/Wayland input during model load and inference.
+      OLLAMA_NUM_THREAD = "12";
     };
     # Hosts select the inference backend; the default package is CPU-only.
     loadModels = [
@@ -25,9 +27,9 @@
   # Yield CPU and NVMe I/O to interactive desktop apps (sway, Firefox) during
   # big model loads and swap activity.
   systemd.services.ollama.serviceConfig = {
-    CPUWeight = 25;
+    CPUWeight = 10;
     IOSchedulingClass = "idle";
-    IOWeight = 25;
-    Nice = 10;
+    IOWeight = 10;
+    Nice = 19;
   };
 }
