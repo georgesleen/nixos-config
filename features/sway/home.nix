@@ -389,6 +389,8 @@ in
       '';
       extraSessionCommands = ''
         export TERMINAL=kitty
+        # greetd starts sway outside systemd, so gcr-ssh-agent's socket is not inherited.
+        export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/gcr/ssh"
       '';
     };
     xdg.configFile."xdg-terminals.list".text = "kitty.desktop\n";
