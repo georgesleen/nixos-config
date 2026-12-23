@@ -28,6 +28,8 @@ let
         "*" = {
           cache-type-k = "q8_0";
           cache-type-v = "q8_0";
+          # Caps the RAM prompt cache, which defaults to 8 GiB.
+          cache-ram = 2048;
           ctx-size = 131072;
           flash-attn = "on";
           n-gpu-layers = "all";
@@ -70,6 +72,10 @@ in
   systemd.services.llama-cpp.serviceConfig = background // {
     DynamicUser = lib.mkForce false;
     Group = "llama-cpp";
+    # GPU buffers are not charged to the cgroup; this bounds host RAM and page cache.
+    MemoryHigh = "8G";
+    # Under global memory pressure the kernel kills the model, not the desktop.
+    OOMScoreAdjust = 1000;
     SupplementaryGroups = [
       "render"
       "video"

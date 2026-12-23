@@ -17,13 +17,17 @@ in
     rev = "d1c082be9cf3c8a514acf63b8761f4b41935842e";
     model = "gemma-4-26B_q4_0-it.gguf";
     mmproj = "gemma-4-26B-it-mmproj.gguf";
-    settings = gemmaSampling;
+    settings = gemmaSampling // {
+      ctx-size = 262144;
+    };
   };
   "gemma-4-26b-a4b-abliterated" = {
     repo = "huihui-ai/Huihui-gemma-4-26B-A4B-it-qat-q4_0-unquantized-abliterated-GGUF";
     rev = "6cd6fd4d423acb18e05f1f808958d14db5226ac1";
     model = "Huihui-gemma-4-26B-A4B-it-qat-q4_0-unquantized-abliterated-Q4_K.gguf";
-    settings = gemmaSampling;
+    settings = gemmaSampling // {
+      ctx-size = 262144;
+    };
   };
   "gemma-4-e4b-qat" = {
     repo = "google/gemma-4-E4B-it-qat-q4_0-gguf";
@@ -48,6 +52,8 @@ in
     rev = "4af51b3542f775b0a8e4b310bfb3f17e01c306c9";
     model = "Qwen3.8-27B-UD-Q4_K_M.gguf";
     settings = {
+      # 128k leaves under 2 GB of RAM beside the desktop.
+      ctx-size = 65536;
       spec-type = "draft-mtp";
       temp = 0.6;
       top-k = 20;
@@ -60,6 +66,8 @@ in
     model = "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf";
     files = [ "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf" ];
     mmproj = "mmproj-F32.gguf";
+    # The 20.5 GB main file needs about 28 GB with the desktop on 32 GB.
+    mirrorOnly = true;
     settings = {
       # The Engram table: memory-mapped on the CPU side, read a few rows per token.
       override-tensor = "per_layer_token_embd=CPU";
