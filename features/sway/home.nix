@@ -96,7 +96,7 @@ let
     '';
   };
   # Remap left alt → Hyper_L in Mod3 so it is the sole sway modifier.
-  # Caps Lock types Escape; the Escape key types F13 (dictation push-to-talk)
+  # Caps Lock types Escape; the Escape key types F13 (the dictation feature's push-to-talk)
   # and Shift+Escape types Caps_Lock. The Escape key's actions are explicit
   # because pc's `modifier_map Lock` would otherwise make plain Escape set Lock.
   customKeymap = pkgs.writeText "sway-keymap.xkb" ''

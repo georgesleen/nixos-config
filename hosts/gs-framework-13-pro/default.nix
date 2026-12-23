@@ -118,7 +118,6 @@ in
     ./power.nix
   ]
   ++ import ../../lib/features.nix [
-    "dictation"
     "llama-cpp"
     "photos"
     "vms"
