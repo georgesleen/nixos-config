@@ -11,4 +11,4 @@ cmd="${1-}"
 [ -z "$cmd" ] && exit 1
 
 printf '%s\n' "$cmd" \
-  | grep -qE '/run/secrets(\.d)?\b|\bsops\b[^|]*(-d|--decrypt)'
+  | grep -qE '/run/secrets(\.d)?\b|\bsops\b[^|]*(-d|--decrypt|[[:space:]]decrypt\b)'
