@@ -3,7 +3,8 @@ script="$1"
 # shellcheck source=/dev/null
 source "$2"
 
-text() { bash "$script" "$@"; }
+text() { bash "$script" dialog "$@"; }
+notification() { bash "$script" notification "$@"; }
 
 check_eq 'plain command is shown after the header' \
   $'Run as root:\n\nsudo nixos-rebuild switch\n\n[sudo] password' \
@@ -24,5 +25,21 @@ check_eq 'long commands wrap at spaces' \
 check_eq 'no command line falls back to the prompt' \
   'Enter password' \
   "$(printf '' | text 'Enter password')"
+
+check_eq 'a notification without a terminal shows the command' \
+  'sudo nixos-rebuild switch' \
+  "$(printf 'sudo\0nixos-rebuild\0switch\0' | notification '?')"
+
+check_eq 'a notification escapes Pango markup' \
+  "sudo sh -c 'a &amp;&amp; b &lt;c &gt;d'" \
+  "$(printf 'sudo\0sh\0-c\0a && b <c >d\0' | notification '?')"
+
+check_eq 'a prompt on a visible terminal needs no notification' \
+  '' \
+  "$(printf 'sudo\0ls\0-A\0' | notification pts/3)"
+
+check_eq 'sudo -A on a hidden terminal gets a notification' \
+  'sudo -A ls' \
+  "$(printf 'sudo\0-A\0ls\0' | notification pts/3)"
 
 finish

@@ -7,17 +7,18 @@
 }:
 let
   sudoPasswordTimeout = "5m";
-  sudoAskpassText = pkgs.writeShellScript "sudo-askpass-text" (
-    builtins.readFile ./sudo-askpass-text.sh
-  );
-  # GTK password dialog for sudo without a controlling terminal; shows the command.
+  sudoPrompt = import ./sudo-prompt.nix { inherit pkgs; };
+  # GTK password dialog and notification for sudo without a controlling terminal; both show the command.
   sudoAskpass = pkgs.writeShellScript "gtk-sudo-askpass" ''
     # sway's portal config disables Inhibit, which GTK 4 probes and warns about.
     export GDK_DEBUG=no-portals
     # Restore XDG_RUNTIME_DIR when a caller strips it so Wayland zenity can connect.
     export XDG_RUNTIME_DIR="''${XDG_RUNTIME_DIR:-/run/user/$(${pkgs.coreutils}/bin/id -u)}"
-    text=$(${sudoAskpassText} "''${1-}" </proc/$PPID/cmdline)
-    exec ${pkgs.coreutils}/bin/timeout --foreground ${sudoPasswordTimeout} ${pkgs.zenity}/bin/zenity --entry --hide-text --title="sudo authentication" --text="$text" </dev/null
+    text=$(${sudoPrompt.text} dialog "''${1-}" </proc/$PPID/cmdline)
+    body=$(${sudoPrompt.text} notification '?' </proc/$PPID/cmdline)
+    notification=$(${sudoPrompt.show} "Enter the password to run as root" "$body")
+    trap '${sudoPrompt.hide} "$notification" >/dev/null' EXIT
+    ${pkgs.coreutils}/bin/timeout --foreground ${sudoPasswordTimeout} ${pkgs.zenity}/bin/zenity --entry --hide-text --title="sudo authentication" --text="$text" </dev/null
   '';
   garbageCollect = pkgs.writeShellScriptBin "nix-clean" ''
     if [ "$#" -eq 0 ]; then
@@ -112,8 +113,8 @@ in
   imports = [
     ../../roles/laptop.nix
     inputs.nixos-hardware.nixosModules.framework-intel-core-ultra-series3
-    ./fingerprint-led.nix
     ./fingerprint-lid.nix
+    ./fingerprint-wait.nix
     ./hardware-configuration.nix
     ./power.nix
   ]
