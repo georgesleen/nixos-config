@@ -243,10 +243,7 @@ in
     '';
 
   # Each skill under ./skills is a self-contained module:
-  imports = [
-    ./claude-proxy.nix
-  ]
-  ++ map (n: ./skills + "/${n}") (
+  imports = map (n: ./skills + "/${n}") (
     builtins.filter (lib.hasSuffix ".nix") (builtins.attrNames (builtins.readDir ./skills))
   );
 }

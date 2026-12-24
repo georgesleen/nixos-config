@@ -2,7 +2,7 @@
 
 ## Overview
 
-Local LLMs via `llama-server` in router mode, for offline work. One server on `gs.ports.llama-cpp` serves every model in `models.nix` through the OpenAI API (`/v1/chat/completions`, `/v1/models`); a request names its model by preset name, and the router loads it on demand. Consumers: Open WebUI, `claude-local` (via claude-proxy) and `photo-name`.
+Local LLMs via `llama-server` in router mode, for offline work. One server on `gs.ports.llama-cpp` serves every model in `models.nix` through the OpenAI API (`/v1/chat/completions`, `/v1/models`); a request names its model by preset name, and the router loads it on demand. Consumers: Open WebUI and `photo-name`.
 
 Sized for the Framework: 32 GB shared between the CPU and the Arc iGPU, about 4 GB of it taken by the desktop. Every layer runs on the GPU (`n-gpu-layers = all`); a layer on the CPU still takes the same RAM, and runs slower. `models-max = 1` keeps one model resident; loading another evicts it. `sleep-idle-seconds` unloads an idle model. `POST /models/unload` with `{"model": "<name>"}` unloads one at once.
 
