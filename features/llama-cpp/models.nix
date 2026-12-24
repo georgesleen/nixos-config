@@ -34,7 +34,9 @@ in
     rev = "4b4a2c1d584be7264f87aac328a1bc739ce81b6c";
     model = "gemma-4-E4B_q4_0-it.gguf";
     mmproj = "gemma-4-E4B-it-mmproj.gguf";
-    settings = gemmaSampling;
+    settings = gemmaSampling // {
+      ctx-size = 131072;
+    };
   };
   "mistral-5-nano" = {
     repo = "unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF";

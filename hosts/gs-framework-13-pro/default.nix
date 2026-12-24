@@ -120,6 +120,7 @@ in
   ]
   ++ import ../../lib/features.nix [
     "llama-cpp"
+    "opencode"
     "photos"
     "vms"
   ];
