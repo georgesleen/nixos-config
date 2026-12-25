@@ -167,8 +167,6 @@ in
             "code-review@claude-plugins-official" = true;
             # Workflow
             "commit-commands@claude-plugins-official" = true;
-            # MCP servers
-            "context7@claude-plugins-official" = true;
             "csharp-lsp@claude-plugins-official" = true;
             "gopls-lsp@claude-plugins-official" = true;
             "hookify@claude-plugins-official" = true;
@@ -177,6 +175,7 @@ in
             "lua-lsp@claude-plugins-official" = true;
             "php-lsp@claude-plugins-official" = true;
             # Disabled:
+            "context7@claude-plugins-official" = false;
             "playwright@claude-plugins-official" = false;
             "pr-review-toolkit@claude-plugins-official" = true;
             "pyright-lsp@claude-plugins-official" = true;
@@ -212,7 +211,6 @@ in
           };
           # Tokens; compaction fires a summary buffer below this.
           autoCompactWindow = 400000;
-          mcpServers = import ./mcp-servers.nix { inherit pkgs; };
           model = "claude-opus-5-5";
           permissions.deny = [
             # Second layer, covering the Read tool; the Bash side is the secretsHook.
@@ -241,9 +239,4 @@ in
       printf '%s' "$cur" | ${pkgs.jq}/bin/jq -s '.[0] * .[1]' - ${nixSettings} > "$f.tmp"
       run mv -f "$f.tmp" "$f"
     '';
-
-  # Each skill under ./skills is a self-contained module:
-  imports = map (n: ./skills + "/${n}") (
-    builtins.filter (lib.hasSuffix ".nix") (builtins.attrNames (builtins.readDir ./skills))
-  );
 }

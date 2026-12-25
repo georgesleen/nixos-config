@@ -18,6 +18,7 @@
     ./base.nix
   ]
   ++ import ../lib/features.nix [
+    "agents"
     "btrfs"
     "audio"
     "firefox"

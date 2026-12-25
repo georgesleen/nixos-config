@@ -68,6 +68,8 @@ carry the rest. When a change teaches something new, add it there, not here.
 
 Notes that span features:
 
+- Agent skills and MCP servers, for every harness: `features/agents/NOTES.md`.
+  Add them there; the skill folders in `~` are read-only.
 - Router and remote gateway: `docs/gs-openwrt-one.md`, `docs/gs-pi1-parents.md`.
   Read them before editing either OpenWrt host or `hosts/gs-server/wifi.nix`.
 - gs-pi4 media pipeline ("nothing was grabbed"): `docs/gs-pi4-media.md`. Read
