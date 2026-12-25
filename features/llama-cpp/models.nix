@@ -68,6 +68,8 @@ in
     model = "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf";
     files = [ "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf" ];
     settings = {
+      # Each checkpoint takes about 144 MB of RAM; the default keeps 32.
+      ctx-checkpoints = 4;
       ctx-size = 262144;
       # The Engram table stays on the SSD: read a few rows per token.
       lazy-mode = "on";

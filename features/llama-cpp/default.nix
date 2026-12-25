@@ -82,6 +82,8 @@ in
     ];
     User = "llama-cpp";
   };
+  # The kernel reclaims the model's caches before the desktop's memory.
+  systemd.slices.user.sliceConfig.MemoryLow = "6G";
   systemd.services.llama-models-fetch = {
     description = "Download llama-server GGUF models in the background";
     after = [ "network-online.target" ];
