@@ -69,7 +69,6 @@ in
 
     # embedded
     openocd
-    platformio-core
     stlink
     gcc-arm-embedded
     tio
@@ -92,7 +91,6 @@ in
   ];
   services.udev.packages = [
     pkgs.stlink
-    pkgs.platformio-core.udev
     pkgs.picotool
     pkgs.probe-rs-tools
   ];
