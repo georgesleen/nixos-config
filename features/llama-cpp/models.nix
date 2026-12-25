@@ -65,14 +65,16 @@ in
   "qwen4-35b-a3b" = {
     repo = "unsloth/Qwen4-35B-A3B-GGUF";
     rev = "3260a77d6f04ad2a5b227b1915b6a1d148140fad";
-    model = "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf";
-    files = [ "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf" ];
-    mmproj = "mmproj-F32.gguf";
-    # The 20.5 GB main file needs about 28 GB with the desktop on 32 GB.
-    mirrorOnly = true;
+    model = "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00001-of-00002.gguf";
+    files = [ "UD-IQ3_XXS/Qwen4-35B-A3B-UD-IQ3_XXS-00002-of-00002.gguf" ];
     settings = {
-      # The Engram table: memory-mapped on the CPU side, read a few rows per token.
+      ctx-size = 262144;
+      # The Engram table stays on the SSD: read a few rows per token.
+      lazy-mode = "on";
+      load-mode = "mmap";
       override-tensor = "per_layer_token_embd=CPU";
+      # Each extra slot takes about 0.6 GB.
+      parallel = 1;
       spec-type = "draft-mtp";
       temp = 0.6;
       top-k = 20;
