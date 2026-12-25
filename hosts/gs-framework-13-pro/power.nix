@@ -43,6 +43,9 @@ in
   '';
   # Lid closed on AC locks instead of suspending, so builds/downloads keep running.
   services.logind.settings.Login.HandleLidSwitchExternalPower = "lock";
+  # Host lookups block while the network is down after a resume. Eight workers
+  # all block, and then fprintd waits for its user lookup.
+  systemd.services.nscd.environment.NSNCD_WORKER_COUNT = "64";
   # USB hubs, root hubs included, may wake the system: a dock plugged in during sleep, or a key on a docked keyboard.
   services.udev.extraRules = ''
     ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{bDeviceClass}=="09", ATTR{power/wakeup}="enabled"
