@@ -21,6 +21,13 @@ let
       output = 16384;
     };
     modelID = name;
+    # OpenCode writes session titles with this variant.
+    variants = [
+      {
+        id = "none";
+        body.chat_template_kwargs.enable_thinking = false;
+      }
+    ];
   };
   rule = effect: action: resource: { inherit action resource effect; };
   home = config.home.homeDirectory;
@@ -33,8 +40,6 @@ in
   programs.opencode = {
     enable = true;
     settings = {
-      # Its request competes with the first reply for the one loaded model.
-      agents.title.disabled = true;
       # Keeps prompts on this host: no cloud provider is available as a fallback.
       enabled_providers = [ "llama-cpp" ];
       model = "llama-cpp/gemma-4-26b-a4b-qat";

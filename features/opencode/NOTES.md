@@ -19,6 +19,6 @@ These are guards against accidents, not a sandbox.
 ## Local models
 
 - The first request carries about 12k tokens (instructions, skills and tool schemas), which llama-server must read before the first reply. It caches them until the model unloads.
-- The session title is not generated: the request competes with the first reply for the one loaded model, and Gemma thinks about it at length.
+- OpenCode writes a session title with the lowest variant of the session's model. The `none` variant turns thinking off, so a title takes about a second and never loads a second model. A thinking budget of 0 is not enough: E4B then writes its reasoning into the title.
 - `thinking_budget_tokens` caps the thinking of each reply. Without it, Gemma 4 26B can think until the output limit instead of calling the next tool.
 - MCP tools reach the model through the `execute` tool, which finds them on demand. A `deny` rule for `execute` puts every MCP schema in the prompt instead.
