@@ -4,8 +4,8 @@ description: >-
   Clean up imported KiCad symbols (especially EasyEDA/LCSC imports) to match
   George's schematic symbol conventions, verify visually via kicad-cli PNG
   rendering, and check for ngspice-compatible SPICE models. Use when asked to
-  clean up, redraw, polish, or review a newly imported KiCad symbol or check
-  SPICE models for parts in gs-kicad-lib.
+  clean up, redraw, polish, or review a newly imported KiCad symbol or
+  footprint, or check SPICE models for parts in gs-kicad-lib.
 ---
 
 # KiCad Symbol Cleanup & SPICE Check
@@ -105,7 +105,40 @@ KiCad-idiomatic symbols that pass `make validate` and look clean on schematics.
 - **Connectors / mechanical parts**: set `SPICE Warning Override` to
   `"Connector"` (or appropriate reason).
 
-## 5. Visual & Field Verification
+## 5. Footprint Conventions
+
+Apply these to every footprint George's library adds or edits, including
+EasyEDA imports and stock copies. gs-kicad-lib sets them in `partsmith.toml`
+`[tool.partsmith.footprint]`: run `partsmith fp fix <file>` on a new footprint,
+then `partsmith fp check` (0 problems) and `partsmith fp render <file> -o
+<png>`, and inspect the PNG.
+
+- **Text size:** Reference (`F.SilkS`) and Value (`F.Fab`) are
+  `0.6 x 0.6 mm` with `0.15 mm` thickness, not KiCad's default `1 x 1 mm`.
+  The `${REFERENCE}` user text on `F.Fab` is also `0.6 mm` unless it does not
+  fit inside the body outline; then it takes the largest size that fits, with
+  thickness a quarter of the size. Hidden fields (Datasheet, Description,
+  LCSC) keep their default size.
+- **Pin 1 marker:** every footprint with three or more pins gets a small
+  filled silkscreen arrow pointing at pin 1, never a dot or circle. Draw it
+  as an `fp_poly` triangle on `F.SilkS` with `(fill yes)` and a `0.1` to
+  `0.12 mm` stroke, about `0.5 mm` wide and `0.25` to `0.33 mm` long, outside
+  pad 1 with `0.2 mm` clearance to copper and its tip toward pad 1 (the KiCad
+  stock SOT-23 arrow is the reference shape). Two-terminal parts (R, C, L,
+  ferrite, diode, LED) get no arrow; diodes and LEDs keep the cathode bar. A
+  silkscreen dot that marks pin 1 or winding polarity on any footprint
+  becomes an arrow. Remove EasyEDA's pin-1 dots and circles on silkscreen.
+  A stock hollow triangle that points at pad 1 is an arrow too; keep it.
+- **Format:** save new footprints in the current KiCad format (run
+  `kicad-cli fp upgrade` on EasyEDA `(module ...)` output).
+- **Verify:** in the PNG, the arrow is visible, clears the pads, and points
+  at pin 1.
+- **EasyEDA cleanup:** check that silkscreen never crosses copper, the
+  courtyard clears the body and pads by 0.25 to 0.5 mm, F.Fab has a body
+  outline, and `${REFERENCE}` sits at the body center. When KiCad ships a
+  footprint for the same part, start from the stock footprint instead.
+
+## 6. Visual & Field Verification
 
 1. Run `make validate` in `gs-kicad-lib` and confirm 0 errors (and 0 warnings
    on the cleaned-up symbol).
