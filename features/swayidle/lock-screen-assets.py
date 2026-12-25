@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -116,6 +117,12 @@ def fitted_wallpapers(outputs, images, runtime):
     return paths
 
 
+def reload_command(flock, command, image):
+    """Shell command that starts one background render and prints the image path."""
+    render = [flock, "-n", f"{image}.lock", *command]
+    return f"{shlex.join(render)} >/dev/null 2>&1 & echo {shlex.quote(str(image))}"
+
+
 def main():
     renderer, base_config, runtime_directory = sys.argv[1:]
     runtime = Path(runtime_directory)
@@ -158,7 +165,7 @@ def main():
             "    halign = right\n"
             "    valign = top\n"
             "    reload_time = 10\n"
-            f"    reload_cmd = {shlex.join(command)}\n"
+            f"    reload_cmd = {reload_command(shutil.which("flock"), command, bar_image)}\n"
             "}\n"
         )
     temporary = runtime / ".hyprlock.conf"
