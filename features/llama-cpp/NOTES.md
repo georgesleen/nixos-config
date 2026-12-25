@@ -10,6 +10,8 @@ Sized for the Framework: 32 GB shared between the CPU and the Arc iGPU, about 4 
 
 Memory: GPU buffers (weights, KV cache) are not charged to the service's cgroup; only host RAM and page cache are. `MemoryHigh = "8G"` therefore bounds only the page cache of a model load, so the load reclaims its own pages before the desktop's. A model that does not fit drives MemAvailable to about 100 MB, and the desktop stalls for minutes before the kernel OOM killer acts; `OOMScoreAdjust = 1000` makes llama-server the victim. A model must fit with about 4 GB to spare. earlyoom 1.9 cannot guard this: it measures against "user mem total", which excludes GPU buffers and shrinks as the GPU allocates, so its threshold is never reached. `cache-ram = 2048` caps the host-RAM prompt cache (default 8 GiB). The module's `DynamicUser` is replaced by a static `llama-cpp` user so the fetch unit and the server share `/var/lib/llama-cpp`.
 
+The NPU is not used. llama.cpp's OpenVINO backend runs Gemma 4 E4B on it, but in the battery power profile it is slower than the GPU and uses more energy per token.
+
 ## Models
 
 `models.nix` pins each model to a Hugging Face commit; a `mirrorOnly` model is mirrored on gs-pi4 but not fetched here. `llama-models-fetch.service` downloads missing files to `/var/lib/llama-cpp/models/<repo>/<file>` after a switch, trying the gs-pi4 model mirror (`https://models.media.georgesleen.com`, see `features/model-mirror`) before Hugging Face. `fetch.nix` builds the manifest and the fetch program for both hosts; `models-fetch.sh` decides what is missing and is unit tested. A partial download stays at `<file>.part` and resumes. Removing a model from `models.nix` does not delete its file.
