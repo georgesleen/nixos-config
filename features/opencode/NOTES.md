@@ -4,7 +4,7 @@
 
 OpenCode is a coding agent in the terminal. Here it uses only the models of the local llama-server. The model list comes from `features/llama-cpp/models.nix`, so a model added there appears in OpenCode after a switch. `enabled_providers` hides every cloud provider, because OpenCode otherwise falls back to one when the configured model is unavailable. The `websearch` and `webfetch` tools still reach the internet.
 
-OpenCode reads `~/.claude/skills` and `~/.claude/CLAUDE.md` without configuration. In a directory that has an `AGENTS.md`, it ignores the `CLAUDE.md` beside it.
+Skills and MCP servers come from `features/agents`. OpenCode reads `~/.claude/CLAUDE.md` without configuration. In a directory that has an `AGENTS.md`, it ignores the `CLAUDE.md` beside it.
 
 ## Permissions
 
@@ -21,4 +21,4 @@ These are guards against accidents, not a sandbox.
 - The first request carries about 12k tokens (instructions, skills and tool schemas), which llama-server must read before the first reply. It caches them until the model unloads.
 - The session title is not generated: the request competes with the first reply for the one loaded model, and Gemma thinks about it at length.
 - `thinking_budget_tokens` caps the thinking of each reply. Without it, Gemma 4 26B can think until the output limit instead of calling the next tool.
-- The `execute` tool runs JavaScript only. Gemma calls it with Python, so it is denied.
+- MCP tools reach the model through the `execute` tool, which finds them on demand. A `deny` rule for `execute` puts every MCP schema in the prompt instead.

@@ -44,11 +44,6 @@ in
         (rule "allow" "*" "*")
         (rule "ask" "shell" "git push*")
         (rule "ask" "shell" "rm *")
-        # The JavaScript-only tool, which local models mistake for Python.
-        (rule "deny" "execute" "*")
-        # Unused tools, whose schemas would ride every request.
-        (rule "deny" "automation_*" "*")
-        (rule "deny" "opencode_*" "*")
       ]
       ++ lib.mapCartesianProduct ({ action, resource }: rule "deny" action resource) {
         action = [
