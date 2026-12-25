@@ -50,6 +50,18 @@
     dates = lib.mkDefault "weekly";
     options = lib.mkDefault "--delete-older-than 30d";
   };
+  # cmake-format ships the cmakelang wheel, so pythonMetadataCheckPhase fails;
+  # its uncached downstream cmake-language-server times out in pytest under QEMU.
+  nixpkgs.overlays = [
+    (_: prev: {
+      cmake-format = prev.cmake-format.overridePythonAttrs {
+        dontCheckPythonMetadata = true;
+      };
+      cmake-language-server = prev.cmake-language-server.overridePythonAttrs {
+        doCheck = !prev.stdenv.hostPlatform.isAarch64;
+      };
+    })
+  ];
   # Allow generic Linux binaries (e.g. uv-managed Python) to run via stub ld.
   programs.nix-ld.enable = true;
   # OpenSSL default CA bundle path for generic Linux binaries (e.g. uv-managed Python).
