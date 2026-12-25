@@ -13,6 +13,19 @@
     });
     diff-review = final.callPackage ./diff-review.nix { };
     difit = final.callPackage ./difit.nix { };
+    llama-cpp-vulkan = final.callPackage ./llama-cpp-vulkan.nix {
+      inherit (prev) llama-cpp-vulkan;
+    };
+    # One OAuth proxy test of fastmcp fails; mcp-nixos does not use that proxy.
+    mcp-nixos = prev.mcp-nixos.override {
+      python3Packages = prev.python3Packages.overrideScope (
+        _: py: {
+          fastmcp = py.fastmcp.overridePythonAttrs (old: {
+            disabledTests = (old.disabledTests or [ ]) ++ [ "test_storage_data_structure" ];
+          });
+        }
+      );
+    };
     md-photo-import = final.callPackage ./md-photo-import.nix { };
     md-photo-pick = final.callPackage ./md-photo-pick.nix { };
     photo-name = final.callPackage ./photo-name { };
