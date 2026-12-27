@@ -32,7 +32,11 @@ let
           cache-ram = 2048;
           ctx-size = 131072;
           flash-attn = "on";
+          # Shares the full ctx-size across slots; explicit parallel otherwise splits it per slot.
+          kv-unified = true;
           n-gpu-layers = "all";
+          # Keeps one spare slot for titles without 4-way GPU contention or extra SWA buffers.
+          parallel = 2;
           # Unloads an idle model, releasing its memory.
           sleep-idle-seconds = 1800;
           # Leaves CPU threads free for sway and Wayland input.

@@ -5,7 +5,10 @@
 # llama-server flags for this model only. A `mirrorOnly` model is kept on the
 # gs-pi4 model mirror but not on this host.
 let
-  gemmaSampling = {
+  gemmaSettings = {
+    # Vulkan xe_fa_prefill supports only f16 KV; q8_0 falls back to a slow scalar path on head_dim=512.
+    cache-type-k = "f16";
+    cache-type-v = "f16";
     temp = 1.0;
     top-k = 64;
     top-p = 0.95;
@@ -17,7 +20,7 @@ in
     rev = "d1c082be9cf3c8a514acf63b8761f4b41935842e";
     model = "gemma-4-26B_q4_0-it.gguf";
     mmproj = "gemma-4-26B-it-mmproj.gguf";
-    settings = gemmaSampling // {
+    settings = gemmaSettings // {
       ctx-size = 262144;
     };
   };
@@ -25,7 +28,7 @@ in
     repo = "huihui-ai/Huihui-gemma-4-26B-A4B-it-qat-q4_0-unquantized-abliterated-GGUF";
     rev = "6cd6fd4d423acb18e05f1f808958d14db5226ac1";
     model = "Huihui-gemma-4-26B-A4B-it-qat-q4_0-unquantized-abliterated-Q4_K.gguf";
-    settings = gemmaSampling // {
+    settings = gemmaSettings // {
       ctx-size = 262144;
     };
   };
@@ -34,7 +37,7 @@ in
     rev = "4b4a2c1d584be7264f87aac328a1bc739ce81b6c";
     model = "gemma-4-E4B_q4_0-it.gguf";
     mmproj = "gemma-4-E4B-it-mmproj.gguf";
-    settings = gemmaSampling // {
+    settings = gemmaSettings // {
       ctx-size = 131072;
     };
   };
