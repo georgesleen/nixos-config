@@ -21,7 +21,7 @@ GENERATED = re.compile(
     r"|[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}"  # UUID
     r"|(?:joined_video_)?[0-9a-f]{16,}"  # content hash
     r"|AF1Qip[\w=-]+"  # Google Photos
-    r"|[\d_ -]+"  # 20190518_155059, 2026-02-03_21-25-27
+    r"|[\d_ .-]+"  # 20190518_155059, 2026-02-03_21-25-27, 2026-12-28 16.48.59
     r"|\d{8}[A-Z][A-Z0-9]+"  # 20250811DEAA0001D005, scanned film
     r"|Screenshot.*"
     r"|slideshow(?:_\d+)?"

@@ -69,6 +69,7 @@ class GeneratedNameTests(unittest.TestCase):
         "Screenshot (2).png", "slideshow_001.mp4", "20250822DEAA0001D015 2.jpg",
         "362A2134 (2) 2.jpg", "P8230094_2.JPG", "IMG_E0296.JPG", "VID_20150816_101054.MP4",
         "IMG_20240626_153725478_HDR_Original.JPG", "Screenshot_20261115-022734.png",
+        "2026-12-28 16.48.59.png",
     ]
     NAMED = [
         "grandma.MOV", "cloud-chamber.MP4", "ENPH_logo.jpg", "beautiful sketch.jpg",
