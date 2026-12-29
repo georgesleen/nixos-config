@@ -170,8 +170,9 @@ in
     extraHostNames = [ "gs-pi4-fizzbot.tail9e6fba.ts.net" ];
     publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPbq/QM8lNp2qn4Gv9EyQcM3s8NA5f96wCyHwAjhkcjI";
   };
-  security.pam.services.greetd.enableGnomeKeyring = true;
+  # greetd delegates its PAM stack to login; password login unlocks the keyring on boot.
   security.pam.services.login.enableGnomeKeyring = true;
+  security.pam.services.login.fprintAuth = false;
   security.polkit.enablePkexecWrapper = true;
   # Scope sudo credential cache to parent PID so each Claude Code Bash
   # invocation (new shell, new PPID) gets no inherited cache, while interactive
