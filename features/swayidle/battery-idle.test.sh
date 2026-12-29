@@ -15,10 +15,18 @@ backlight="$BATTERY_IDLE_SYSFS/class/backlight/intel_backlight"
 cat > "$fixture/bin/brightnessctl" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$3" > "$BATTERY_IDLE_SYSFS/class/backlight/intel_backlight/brightness"
+if [[ $(cat "$BATTERY_IDLE_FIXTURE/wluma") == active ]]; then
+    printf '%s\n' "$3" >> "$BATTERY_IDLE_FIXTURE/learned"
+fi
 STUB
 cat > "$fixture/bin/systemctl" <<'STUB'
 #!/usr/bin/env bash
-exit 0
+[[ "$*" == *wluma.service* ]] || exit 0
+case "$2" in
+    is-active) [[ $(cat "$BATTERY_IDLE_FIXTURE/wluma") == active ]] ;;
+    start) echo active > "$BATTERY_IDLE_FIXTURE/wluma" ;;
+    stop) echo inactive > "$BATTERY_IDLE_FIXTURE/wluma" ;;
+esac
 STUB
 cat > "$fixture/bin/swaymsg" <<'STUB'
 #!/usr/bin/env bash
@@ -39,6 +47,8 @@ reset_fixture() {
     printf '1000\n' > "$backlight/max_brightness"
     printf '[{"name":"eDP-1","active":true,"power":true},{"name":"DP-6","active":true,"power":true}]\n' > "$fixture/outputs"
     : > "$fixture/actions"
+    : > "$fixture/learned"
+    echo active > "$fixture/wluma"
 }
 run() { bash "$script" "$1"; }
 reset_fixture
@@ -48,6 +58,17 @@ run dim
 run restore
 check_eq 'repeated dim retains original brightness' 600 "$(cat "$backlight/brightness")"
 check_eq 'brightness-only dim does not change outputs' '' "$(cat "$fixture/actions")"
+reset_fixture
+run dim
+check_eq 'wluma is stopped while dimmed' inactive "$(cat "$fixture/wluma")"
+run restore
+check_eq 'wluma runs again after restore' active "$(cat "$fixture/wluma")"
+check_eq 'wluma learns neither dim nor restore' '' "$(cat "$fixture/learned")"
+reset_fixture
+echo inactive > "$fixture/wluma"
+run dim
+run restore
+check_eq 'a stopped wluma stays stopped' inactive "$(cat "$fixture/wluma")"
 reset_fixture
 printf '50\n' > "$backlight/brightness"
 run dim

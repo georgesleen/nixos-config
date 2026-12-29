@@ -20,6 +20,19 @@ refresh_bar() {
         systemctl --user kill --signal=RTMIN+9 --kill-whom=main waybar.service
     fi
 }
+# wluma learns every brightness change it sees as a user preference.
+pause_wluma() {
+    if systemctl --user is-active --quiet wluma.service; then
+        touch "$state/wluma"
+        systemctl --user stop wluma.service
+    fi
+}
+resume_wluma() {
+    if [[ -f "$state/wluma" ]]; then
+        systemctl --user start --no-block wluma.service
+        rm "$state/wluma"
+    fi
+}
 restore() {
     if [[ -f "$state/brightness" ]]; then
         read -r original applied < "$state/brightness"
@@ -32,6 +45,7 @@ restore() {
         fi
         rm "$state/brightness"
     fi
+    resume_wluma
     if [[ -f "$state/off" ]]; then
         if panel_active; then
             swaymsg 'output eDP-1 dpms on' >/dev/null
@@ -77,6 +91,8 @@ case "${1:?usage: battery-idle dim|off|restore|restore-if-ac}" in
             read -r maximum < "$backlight/max_brightness"
             target=$((maximum / 10))
             (( current > target )) || exit 0
+            pause_wluma
+            read -r current < "$backlight/brightness"
             printf '%s %s\n' "$current" "$target" > "$state/brightness"
             brightnessctl --device=intel_backlight set "$target" >/dev/null
             read -r applied < "$backlight/brightness"
