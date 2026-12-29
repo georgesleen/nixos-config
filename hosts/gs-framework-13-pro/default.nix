@@ -117,6 +117,7 @@ in
     ./fingerprint-wait.nix
     ./hardware-configuration.nix
     ./power.nix
+    ./ttm-fix.nix
   ]
   ++ import ../../lib/features.nix [
     "llama-cpp"
