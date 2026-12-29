@@ -5,7 +5,7 @@
     enable = true;
     settings.user = {
       name = "George Sleen";
-      email = "147893275+georgeSleen@users.noreply.github.com";
+      email = "gsleen@gmail.com";
     };
     settings = {
       core.editor = "hx";
