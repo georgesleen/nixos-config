@@ -11,6 +11,11 @@
     sway-unwrapped = prev.sway-unwrapped.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [ ./sway/sway-ipc-recv-eof.patch ];
     });
+    # fsck.fat clears only the slots of a long name (dosfstools/dosfstools#234).
+    # A separate name, because replacing dosfstools rebuilds libvirt and podman.
+    dosfstools-fixed = prev.dosfstools.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./dosfstools/lfn-remove-offsets.patch ];
+    });
     diff-review = final.callPackage ./diff-review.nix { };
     difit = final.callPackage ./difit.nix { };
     llama-cpp-vulkan = final.callPackage ./llama-cpp-vulkan.nix {

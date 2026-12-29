@@ -64,6 +64,9 @@ in
   # systemd-boot falls back to an older generation with no human at the console.
   boot.loader.systemd-boot.bootCounting.enable = true;
 
+  # Comes before the stock dosfstools, so the boot-time check of /boot uses it.
+  system.fsPackages = lib.mkBefore [ (lib.hiPrio pkgs.dosfstools-fixed) ];
+
   systemd.services.pin-known-good-boot = {
     # No `before`/`requiredBy` on anything: this must never be able to hold up
     # a boot, and `sysinit.target` ordering loops are how gs-pi4 lost a boot.
