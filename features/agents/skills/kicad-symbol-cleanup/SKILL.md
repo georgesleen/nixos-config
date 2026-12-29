@@ -133,10 +133,23 @@ then `partsmith fp check` (0 problems) and `partsmith fp render <file> -o
   `kicad-cli fp upgrade` on EasyEDA `(module ...)` output).
 - **Verify:** in the PNG, the arrow is visible, clears the pads, and points
   at pin 1.
-- **EasyEDA cleanup:** check that silkscreen never crosses copper, the
-  courtyard clears the body and pads by 0.25 to 0.5 mm, F.Fab has a body
-  outline, and `${REFERENCE}` sits at the body center. When KiCad ships a
-  footprint for the same part, start from the stock footprint instead.
+- **Courtyard:** it encloses every pad and the body, with 0.25 mm of clearance
+  (0.15 mm is the least, for 0201 and 0402 parts). EasyEDA draws the body
+  outline on `F.CrtYd`, which leaves the pads outside. `partsmith fp fix` moves
+  that outline to `F.Fab` and draws a real courtyard. Without this, DRC lets
+  another part sit on the pads. Compare the `F.Fab` outline with the package
+  size in the datasheet.
+- **No stock footprint links:** a symbol's Footprint field names a `GS_`
+  footprint, because `fp check` covers only this library. Copy a KiCad stock
+  footprint into the library, run `fp fix` on it, and link to the copy. This
+  also applies to test points, jumpers, and mounting holes on a board.
+  `partsmith validate` reports links to other libraries and to footprints that
+  do not exist.
+- **EasyEDA cleanup:** check that silkscreen never crosses copper and that
+  `${REFERENCE}` sits at the body center. When KiCad ships a footprint for the
+  same part, start from the stock footprint instead.
+- **Placed parts:** a library fix reaches a board only through **Update
+  Footprints from Library**. Tell George which boards need it.
 
 ## 6. Visual & Field Verification
 
