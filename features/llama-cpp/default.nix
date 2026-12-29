@@ -30,6 +30,8 @@ let
           cache-type-v = "q8_0";
           # Caps the RAM prompt cache, which defaults to 8 GiB.
           cache-ram = 2048;
+          # Caps per-slot SWA/recurrent checkpoints (default 32), which otherwise fill host RAM.
+          ctx-checkpoints = 4;
           ctx-size = 131072;
           flash-attn = "on";
           # Shares the full ctx-size across slots; explicit parallel otherwise splits it per slot.
