@@ -85,6 +85,8 @@ in
       size = 32 * 1024;
     }
   ];
+  # Power off via ACPI S5 after writing the hibernate image; ACPI S4 wakes up immediately.
+  systemd.sleep.settings.Sleep.HibernateMode = "shutdown";
   # Fail visibly if the swapfile moved, since resume would then miss the image.
   systemd.services.swapfile-resume-offset-check = {
     after = [ "swap.target" ];
