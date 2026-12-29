@@ -4,5 +4,6 @@ pkgs.hyprlock.overrideAttrs (previous: {
   patches = (previous.patches or [ ]) ++ [
     ./hyprlock-systemd-ready.patch
     ./hyprlock-image-logical-size.patch
+    ./hyprlock-fprint-release-before-sleep.patch
   ];
 })
