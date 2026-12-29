@@ -8,7 +8,8 @@
         path = "/sys/bus/iio/devices";
         thresholds = {
           "0" = "night";
-          "20" = "dark";
+          # wluma has no hysteresis: keep this away from the 20 lux of a lamp-lit room.
+          "10" = "dark";
           "80" = "dim";
           "250" = "normal";
           "500" = "bright";
