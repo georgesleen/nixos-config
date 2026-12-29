@@ -124,6 +124,24 @@ in
       ++ lib.optional config.services.way-displays.enable dpmsOnCmd;
     ExecStopPost = lib.optional batteryIdleEnabled restoreBattery;
   };
+  # VLC 3.x and other XWayland players do not implement zwp_idle_inhibit_manager_v1;
+  # hold a Wayland idle inhibitor while PipeWire audio plays and release on pause.
+  systemd.user.services.wayland-pipewire-idle-inhibit = {
+    Install.WantedBy = [ "sway-session.target" ];
+    Service = {
+      ExecStart = "${pkgs.wayland-pipewire-idle-inhibit}/bin/wayland-pipewire-idle-inhibit --verbosity INFO";
+      Restart = "on-failure";
+      RestartSec = 2;
+    };
+    Unit = {
+      After = [
+        "sway-session.target"
+        "pipewire.service"
+      ];
+      Description = "Inhibit Wayland idle while PipeWire audio plays";
+      PartOf = [ "sway-session.target" ];
+    };
+  };
   xdg.configFile."hypr/hyprlock.conf".text = ''
     general {
         hide_cursor = false
