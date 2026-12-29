@@ -152,3 +152,4 @@ the unit exited early on every plug and silently no-opped for its whole life.
 - `pkgs/llama-cpp-vulkan.nix` shaderc sources passed to the build: llama.cpp 1.2.0 downloads them, which the Nix sandbox blocks. Remove it when nixpkgs PR 605331 lands.
 - `pkgs/default.nix` `mcp-nixos` with one `fastmcp` test off: `test_storage_data_structure` compares a stored OAuth client with an outdated layout, and its failure blocks the package.
 - `features/llama-cpp/models.nix:10` Gemma 4 `f16` KV cache: ggml-vulkan's Xe Flash Attention prefill shader supports only `f16`, so `q8_0` falls back to a scalar path on Gemma 4's `head_dim = 512` global layers.
+- `features/known-good-boot/default.nix:68` `dosfstools-fixed` first in `system.fsPackages`: stock `fsck.fat -a` overwrites unrelated files when it renames a duplicate entry whose long name crosses into a non-adjacent cluster, which can wipe the boot loader and kernel. Remove it when nixpkgs has dosfstools/dosfstools#234.
