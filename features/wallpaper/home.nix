@@ -129,7 +129,10 @@ in
       # --no-cache: awww omits --fill-color from its cache, so its startup
       # restore races wallpaper-refresh and paints black letterbox bars.
       ExecStart = "${pkgs.awww}/bin/awww-daemon --no-cache";
-      Restart = "on-failure";
+      # Repaint after every start or restart (including auto-restart and HM switches).
+      ExecStartPost = "${pkgs.systemd}/bin/systemctl --user start --no-block wallpaper-refresh.service";
+      Restart = "always";
+      RestartSec = 1;
     };
     Unit = {
       After = [ "sway-session.target" ];
@@ -144,6 +147,7 @@ in
       Environment = "WAYLAND_DISPLAY=wayland-1";
       ExecStart = "${wallpaperApply}/bin/wallpaper-apply";
       Restart = "on-failure";
+      RestartSec = "500ms";
       Type = "oneshot";
     };
     Unit = {
