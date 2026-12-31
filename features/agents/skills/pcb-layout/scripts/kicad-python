@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Run Python with the pcbnew module of the installed KiCad (Nix package).
+set -euo pipefail
+wrapper=$(readlink -f "$(command -v kicad)")
+base=$(grep -oE '/nix/store/[a-z0-9]+-kicad-base-[0-9.]+' "$wrapper" | head -n1)
+PYTHONPATH=$(grep -oE "PYTHONPATH='[^']+'" "$wrapper" | head -n1 | cut -d"'" -f2)
+python=$(nix-store -q --references "$base" | grep -E 'python3-[0-9.]+(-env)?$' | head -n1)
+export PYTHONPATH
+exec "$python/bin/python3" "$@"

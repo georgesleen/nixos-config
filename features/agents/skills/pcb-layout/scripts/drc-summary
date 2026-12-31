@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Print the KiCad DRC errors of a board by type and place: drc-summary <board>
+set -euo pipefail
+board=$1
+report=$(mktemp)
+lock="$(dirname "$board")/~$(basename "$board").lck"
+had_lock=0
+[ -e "$lock" ] && had_lock=1
+trap 'rm -f "$report"; [ "$had_lock" = 1 ] || rm -f "$lock"' EXIT
+kicad-cli pcb drc --severity-all --format json -o "$report" "$board" >/dev/null
+python3 - "$report" <<'P'
+import collections
+import json
+import sys
+
+MINOR = {"track_dangling", "via_dangling", "isolated_copper", "silk_edge_clearance", "silk_over_copper", "silk_overlap"}
+
+report = json.load(open(sys.argv[1]))
+print(dict(collections.Counter(v["type"] for v in report["violations"])))
+print("open connections listed (at most 499):", len(report["unconnected_items"]))
+for violation in report["violations"]:
+    if violation["type"] not in MINOR:
+        places = [f"{i['description']} ({i['pos']['x']:.2f}, {i['pos']['y']:.2f})" for i in violation["items"]]
+        print(violation["type"], " | ".join(places))
+P
