@@ -67,6 +67,33 @@ options. When most of them meet in one block, more time or another router does
 not help: that block needs a pattern, more room, or other pin assignments. A
 swap of equal channels is a schematic change, so ask George.
 
+Before step 2, decide what the autorouter cannot add later:
+
+- Plan the self-test, test points and fiducials as part of the placement.
+- Route the fan of a card edge or connector first, and the lines in narrow
+  pockets.
+- Put protection chips in line with the pair. Swap their channels, and those of
+  muxes, when that removes crossings.
+- Tell the router about the board edge, part bodies and non-plated holes.
+
+Add one connection at a time to a full board, and undo the step if another net
+opens. Keep each result, and continue from the one with the fewest open nets.
+
+## Return paths
+
+KiCad cannot judge a return path: the net stays connected, and all checks pass.
+
+- A fast line that changes its reference plane needs a ground via close to its
+  own via, with ground on both planes around it. Lock the ground via, and write
+  a test that reads the board file and fails without it.
+- No track runs in the ground layer under a controlled line.
+- Keep pours clear of a controlled line by more than its height above the plane,
+  or its impedance changes.
+- Fill the inner layers under gold fingers, so the card has an even thickness.
+- Join lost pieces of a ground pour with vias.
+- Equal tracks do not give an equal result. Simulate the real copper again after
+  each layout change, also when the critical tracks did not move.
+
 ## A pattern for a repeated block
 
 Solve one cell that tiles, then stamp it on each copy.
@@ -135,6 +162,12 @@ do not build it. It needs Python with numpy, scipy, shapely and pillow.
   `GetConnectivity().GetUnconnectedCount(False)`, not the list of `kicad-cli`.
 - `scripts/kicad-python scripts/draw-copper.py board.kicad_pcb out.png X0 Y0 X1 Y1`
   draws the copper of each layer side by side. Look at it.
+- Check the saved file as it is, and again with refilled zones.
+- A router that reports zero open nets is not proof. KiCad decides.
+- Loose track ends and vias are removed one at a time, with a count of the open
+  nets after each.
+- Measure the track length on the ground layer, and the width of each
+  controlled line.
 - Each USB pair is coupled along its length, has the right width, and has no
   long stub.
 - Then simulate where it matters: DC drop with padne, impedance and crosstalk
@@ -144,6 +177,10 @@ do not build it. It needs Python with numpy, scipy, shapely and pillow.
 
 - `LoadBoard` takes the rules from the `.kicad_pro` with the same name. A zone
   fill uses those rules, so a copy without its project file fills wrongly.
+- `GetConnectedItems` returns the whole net, not only the items that touch.
+- Tracks that overlap without a shared end point can lose contact in KiCad. Let
+  the ends meet exactly.
+- Without the library path variables, the rule check reports false errors.
 - `BuildConnectivity` can give a track the net of the pad that it touches. A
   short can then look like an open net. Check that each net joins its own pads.
 - `kicad-cli` leaves a `~*.lck` file. Remove only the one that your run made.
