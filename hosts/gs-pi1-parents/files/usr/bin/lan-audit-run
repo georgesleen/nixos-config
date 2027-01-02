@@ -102,6 +102,119 @@ send_email() {
   return "$rc"
 }
 
+# Turns structured alert lines from lan-audit.sh into a concise subject line.
+format_subject() {
+  awk '
+    NF > 0 { count++; first = (count == 1 ? $0 : first) }
+    END {
+      if (count > 1) {
+        printf "Home network security alert (%d items)\n", count
+        exit
+      }
+      nf = split(first, f, " ")
+      tag = f[1]
+      if (tag == "UPNP_ENABLED") print "Home network alert: router UPnP is enabled"
+      else if (tag == "DNS_CHANGED") print "Home network alert: router DNS changed"
+      else if (tag == "GW_MAC_CHANGED") print "Home network alert: gateway MAC changed"
+      else if (tag == "WAN_PORT_EXPOSED") print "Home network alert: public port exposed"
+      else if (tag == "RISKY_LAN_PORT") print "Home network alert: risky LAN port open"
+      else if (tag == "PERSISTENT_NEW_DEVICE") print "Home network alert: new device on LAN"
+      else if (tag == "NEW_CISA_KEV") {
+        cve = ""; ven = ""
+        for (i = 2; i <= nf; i++) {
+          if (index(f[i], "cve=") == 1) cve = substr(f[i], 5)
+          else if (index(f[i], "vendor=") == 1) { ven = substr(f[i], 8); gsub(/_/, " ", ven) }
+        }
+        printf "Home network alert: %s security advisory (%s)\n", ven, cve
+      } else {
+        print "Home network security alert"
+      }
+    }
+  '
+}
+
+# Turns structured alert lines from lan-audit.sh into a readable plain-text email.
+format_body() {
+  host="$1"
+  now_str="$2"
+  awk -v host="$host" -v now_str="$now_str" '
+    function port_name(p) {
+      if (p == "21") return "21 (FTP)"
+      if (p == "23") return "23 (Telnet)"
+      if (p == "445") return "445 (SMB)"
+      if (p == "3389") return "3389 (RDP)"
+      if (p == "5900") return "5900 (VNC)"
+      return p
+    }
+    BEGIN {
+      print "The Raspberry Pi monitor detected an item on the home network:"
+      print ""
+    }
+    NF == 0 { next }
+    {
+      tag = $1
+      if (tag == "UPNP_ENABLED") {
+        gw = substr($2, 9)
+        printf "* Router UPnP is enabled on %s.\n", gw
+        printf "  Action: Open http://%s (Firewall -> UPnP) and disable it.\n\n", gw
+      } else if (tag == "DNS_CHANGED") {
+        was = substr($2, 5); now = substr($3, 5)
+        printf "* Router DNS servers changed.\n"
+        printf "  Previous: %s\n", was
+        printf "  Current:  %s\n", now
+        printf "  Action: Check LAN IP Settings on the router if this change was unexpected.\n\n"
+      } else if (tag == "GW_MAC_CHANGED") {
+        gw = substr($2, 9); was = substr($3, 5); now = substr($4, 5)
+        printf "* Gateway hardware address changed on %s.\n", gw
+        printf "  Previous MAC: %s\n", was
+        printf "  Current MAC:  %s\n", now
+        printf "  Action: Verify whether the router was replaced; if not, check for a rogue device.\n\n"
+      } else if (tag == "WAN_PORT_EXPOSED") {
+        wan = substr($2, 5); port = substr($3, 6)
+        printf "* Public internet port exposed: %s port %s.\n", wan, port
+        printf "  Action: Check Port Forwarding and DMZ Hosting on the router.\n\n"
+      } else if (tag == "RISKY_LAN_PORT") {
+        ip = substr($2, 6); port = substr($3, 6)
+        printf "* Risky service open on local device %s: port %s.\n", ip, port_name(port)
+        printf "  Action: Identify this device and turn off the service if it is not needed.\n\n"
+      } else if (tag == "PERSISTENT_NEW_DEVICE") {
+        mac = substr($2, 5); ip = substr($3, 4); hrs = substr($4, 7)
+        info = ""
+        idx = index($0, " info=")
+        if (idx > 0) info = substr($0, idx + 6)
+        printf "* New device stayed on the network for %s+ hours.\n", hrs
+        printf "  IP:  %s\n", ip
+        printf "  MAC: %s\n", mac
+        if (info != "") printf "  Details: %s\n", info
+        printf "  Action: If this is a new gadget, change its default password and update its firmware.\n\n"
+      } else if (tag == "NEW_CISA_KEV") {
+        cve = substr($2, 5)
+        ven = substr($3, 8); gsub(/_/, " ", ven)
+        rest = substr($0, index($0, " product=") + 9)
+        sum = ""
+        sidx = index(rest, " summary=\"")
+        if (sidx > 0) {
+          prod = substr(rest, 1, sidx - 1)
+          sum = substr(rest, sidx + 10)
+          sub(/"$/, "", sum)
+        } else {
+          prod = rest
+        }
+        printf "* Actively exploited vulnerability published: %s\n", cve
+        printf "  Vendor:  %s\n", ven
+        printf "  Product: %s\n", prod
+        if (sum != "") printf "  Summary: %s\n", sum
+        printf "  Action: Check for a firmware update if this matches a device on the network.\n\n"
+      } else {
+        printf "* %s\n\n", $0
+      }
+    }
+    END {
+      printf "Sent by %s at %s.\n", host, now_str
+    }
+  '
+}
+
 # Probes a single host across RISKY_PORTS in parallel with a 2-second cap.
 # Prints "OPEN_PORT <ip> <port>" for each port that completes a TCP connect.
 probe_host_ports() {
@@ -487,8 +600,9 @@ if [ -n "$alerts" ]; then
   done
   host=$(uci -q get system.@system[0].hostname || hostname)
   now_str=$(date -u '+%Y-%m-%d %H:%M UTC')
-  body=$(printf 'Security findings on %s (%s):\n\n%s\n' "$host" "$now_str" "$alerts")
-  send_email "$ALERT_TO" "Home network security alert" "$body" || true
+  subject=$(printf '%s\n' "$alerts" | format_subject)
+  body=$(printf '%s\n' "$alerts" | format_body "$host" "$now_str")
+  send_email "$ALERT_TO" "$subject" "$body" || true
 fi
 
 exit 0
