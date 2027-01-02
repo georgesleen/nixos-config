@@ -23,7 +23,8 @@ RISKY_PORTS="21 23 445 3389 5900"
 INFO_PORTS="80 443 554 8080 9100"
 
 ALERT_FROM="gs-pi1-parents <alerts@notify.georgesleen.com>"
-ALERT_TO="gsleen@gmail.com"
+ALERT_TO="gsleen@gmail.com,darrensleen@gmail.com,elizabethsleen@gmail.com"
+TEST_TO="gsleen@gmail.com"
 EXPECTED_DNS=""
 EXPECTED_GW_MAC=""
 WATCH_VENDORS="actiontec,arcadyan,brother,philips,aqara"
@@ -46,9 +47,27 @@ json_escape() {
   '
 }
 
+json_array() {
+  awk '
+    {
+      n = split($0, a, ",")
+      out = ""
+      for (i = 1; i <= n; i++) {
+        gsub(/^[ \t]+|[ \t]+$/, "", a[i])
+        if (a[i] == "") continue
+        gsub(/\\/, "\\\\", a[i])
+        gsub(/"/, "\\\"", a[i])
+        out = (out ? out "," : "") "\"" a[i] "\""
+      }
+      printf "[%s]", out
+    }
+  '
+}
+
 send_email() {
-  subject="$1"
-  body="$2"
+  recipients="$1"
+  subject="$2"
+  body="$3"
 
   if [ ! -s "$KEY_FILE" ]; then
     log "resend key absent ($KEY_FILE); alert logged only"
@@ -60,12 +79,12 @@ send_email() {
   payload="/tmp/lan-audit.payload.$$"
   resp="/tmp/lan-audit.resp.$$"
   esc_from=$(printf '%s' "$ALERT_FROM" | json_escape)
-  esc_to=$(printf '%s' "$ALERT_TO" | json_escape)
+  to_json=$(printf '%s' "$recipients" | json_array)
   esc_subj=$(printf '%s' "$subject" | json_escape)
   esc_body=$(printf '%s' "$body" | json_escape)
 
-  printf '{"from":"%s","to":["%s"],"subject":"%s","text":"%s"}\n' \
-    "$esc_from" "$esc_to" "$esc_subj" "$esc_body" > "$payload"
+  printf '{"from":"%s","to":%s,"subject":"%s","text":"%s"}\n' \
+    "$esc_from" "$to_json" "$esc_subj" "$esc_body" > "$payload"
 
   rc=0
   if uclient-fetch -q -T 15 \
@@ -74,7 +93,7 @@ send_email() {
       --post-file="$payload" \
       -O "$resp" \
       "https://api.resend.com/emails" 2>/dev/null; then
-    log "alert email sent to $ALERT_TO"
+    log "alert email sent to $recipients"
   else
     log "resend request failed: $(cat "$resp" 2>/dev/null)"
     rc=1
@@ -411,9 +430,9 @@ esac
 if [ "$mode" = "test" ]; then
   host=$(uci -q get system.@system[0].hostname || hostname)
   now_str=$(date -u '+%Y-%m-%d %H:%M UTC')
-  if send_email "[$host] LAN monitor test email" \
+  if send_email "$TEST_TO" "[$host] LAN monitor test email" \
       "Test alert from $host at $now_str. Resend delivery is working."; then
-    echo "test email sent to $ALERT_TO"
+    echo "test email sent to $TEST_TO"
     exit 0
   fi
   echo "test email failed (check $KEY_FILE and logread -e lan-audit)" >&2
@@ -458,7 +477,7 @@ if [ -n "$alerts" ]; then
   host=$(uci -q get system.@system[0].hostname || hostname)
   now_str=$(date -u '+%Y-%m-%d %H:%M UTC')
   body=$(printf 'Security findings on %s (%s):\n\n%s\n' "$host" "$now_str" "$alerts")
-  send_email "[$host] LAN security alert" "$body" || true
+  send_email "$ALERT_TO" "[$host] LAN security alert" "$body" || true
 fi
 
 exit 0

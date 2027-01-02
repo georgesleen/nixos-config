@@ -123,9 +123,11 @@ state changes):
 - Weekly CISA KEV active-exploit watch for watched LAN vendors (`WATCH_VENDORS` in `/etc/lan-audit/config`), alerting once on newly added CVE IDs.
 
 Alerts send over HTTPS (`uclient-fetch`) through Resend from
-`alerts@notify.georgesleen.com` to `gsleen@gmail.com` when
-`/etc/lan-audit/resend.key` is populated. Without the key, alerts log to syslog
-(`logread -e lan-audit`) and `/tmp/lan-audit.last`.
+`alerts@notify.georgesleen.com` to `ALERT_TO` (`gsleen@gmail.com`,
+`darrensleen@gmail.com`, `elizabethsleen@gmail.com`; `--test-email` sends to
+`TEST_TO`, `gsleen@gmail.com` only) when `/etc/lan-audit/resend.key` is
+populated. Without the key, alerts log to syslog (`logread -e lan-audit`) and
+`/tmp/lan-audit.last`.
 
 ## Secrets
 
