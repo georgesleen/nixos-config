@@ -52,6 +52,21 @@ in
     mirrorOnly = true;
     settings.spec-type = "draft-mtp";
   };
+  "muse-glimmer-1.5-30b" = {
+    repo = "unsloth/Muse-Glimmer-1.5-30B-GGUF";
+    rev = "3fd47b689ebdc2e160b537717cae869a85e1811a";
+    model = "Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf";
+    mmproj = "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf";
+    draft = "dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf";
+    settings = {
+      ctx-size = 131072;
+      spec-draft-n-max = 15;
+      spec-type = "draft-dflash2";
+      temp = 1.0;
+      top-k = 64;
+      top-p = 0.95;
+    };
+  };
   "qwen4-35b-a3b" = {
     repo = "unsloth/Qwen4-35B-A3B-GGUF";
     rev = "3260a77d6f04ad2a5b227b1915b6a1d148140fad";
