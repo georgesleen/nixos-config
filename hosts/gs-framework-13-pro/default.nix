@@ -266,7 +266,11 @@ in
   services.automatic-timezoned.enable = true;
   services.colord.enable = true;
   services.flatpak.enable = true;
-  services.printing.enable = true;
+  # CUPS discovers IPP Everywhere printers natively via Avahi; cups-browsed shadows them with broken implicitclass queues.
+  services.printing = {
+    enable = true;
+    browsed.enable = false;
+  };
   services.smartd = {
     enable = true;
     notifications.systembus-notify.enable = true;
