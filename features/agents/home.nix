@@ -14,6 +14,7 @@ let
     mkdir $out
     cp -r ${./skills}/. $out/
     cp -r ${inputs.nixos-pi4 + "/skills"}/. $out/
+    cp -r ${inputs.cloudflare-skills + "/skills"}/. $out/
     chmod u+w $out/returns
     ln -s ${pkgs.playwright-driver} $out/returns/playwright-core
   '';
@@ -40,6 +41,7 @@ in
 
   # Programs that the skills call.
   home.packages = with pkgs; [
+    cf
     chromium
     diff-review
     difit
@@ -65,6 +67,7 @@ in
     mcp = {
       enable = true;
       servers = {
+        cloudflare.url = "https://mcp.cloudflare.com/mcp";
         context7.url = "https://mcp.context7.com/mcp";
         nixos.command = "${pkgs.mcp-nixos}/bin/mcp-nixos";
         playwright = {

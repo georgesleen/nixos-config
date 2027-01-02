@@ -7,6 +7,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
       url = "github:AshleyYakeley/NixVirt";
     };
+    # Official Cloudflare agent skills for all harnesses (features/agents/home.nix).
+    cloudflare-skills = {
+      flake = false;
+      url = "github:cloudflare/skills";
+    };
     # Helix nightly. Feeds only the gs-pi4 cross build now; native hosts get
     # the Steel fork below.
     helix = {

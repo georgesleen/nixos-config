@@ -20,6 +20,22 @@
         "type": "github"
       }
     },
+    "cloudflare-skills": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797532497,
+        "narHash": "sha256-++FkCxzb9u3upAcR3PGt2Ial12xvjAn5JQ7yDwUA7ho=",
+        "owner": "cloudflare",
+        "repo": "skills",
+        "rev": "632f781b4a1f889050af7dbf70e83375135ba1ad",
+        "type": "github"
+      },
+      "original": {
+        "owner": "cloudflare",
+        "repo": "skills",
+        "type": "github"
+      }
+    },
     "flake-parts": {
       "inputs": {
         "nixpkgs-lib": [
@@ -337,6 +353,7 @@
     "root": {
       "inputs": {
         "NixVirt": "NixVirt",
+        "cloudflare-skills": "cloudflare-skills",
         "helix": "helix",
         "helix-photo-insert": "helix-photo-insert",
         "helix-session": "helix-session",
