@@ -29,3 +29,7 @@ Two harnesses write in their own folder:
 Antigravity and Codex write to their own config file, so activation merges the servers into it. A server that is removed from the list stays in those two files until it is deleted by hand.
 
 Playwright runs headless with a new profile each time, so it has no logins. The `returns` skill drives a visible browser for a site that needs one.
+
+## Monthly privacy checkup
+
+`privacy-checkup.timer` triggers daily at 10:00 (`Persistent = true`), and `privacy-checkup-gate.sh` allows one run every 30 days once `~/Documents/projects/privacy-agent` exists and NetworkManager reports `full` connectivity. The service runs `AGY_UNATTENDED=1 agy -p --mode auto` inside the repo (hard-blocking outbound Gmail sends so only read-only calls and drafts can execute), writes the summary to `~/.local/state/privacy-checkup/last-run.txt`, stamps `~/.local/state/privacy-checkup/last-success`, and sends a desktop notification via `notify-send`.
