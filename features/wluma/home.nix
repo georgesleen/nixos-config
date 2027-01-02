@@ -24,12 +24,6 @@
           capturer = "none";
         }
       ];
-      keyboard = [
-        {
-          name = "keyboard";
-          path = "/sys/class/leds/chromeos::kbd_backlight";
-        }
-      ];
     };
   };
 }
