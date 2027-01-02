@@ -1,0 +1,464 @@
+#!/bin/sh
+# Collects a LAN and WAN security snapshot on gs-pi1-parents, feeds it to
+# lan-audit.sh, and emails any new alerts through Resend.
+#
+# Always invoked as `sh /usr/bin/lan-audit-run` (ImageBuilder drops +x).
+# Flags:
+#   --dry-run     Print snapshot and alerts without updating persistent state
+#                 or sending email.
+#   --test-email  Send a one-line verification email through Resend and exit.
+
+set -u
+
+CONFIG_FILE="/etc/lan-audit/config"
+KEY_FILE="/etc/lan-audit/resend.key"
+PERSIST_STATE="/etc/lan-audit/state"
+WORK_STATE="/tmp/lan-audit.state"
+WAN_TS_FILE="/tmp/lan-audit.wan.ts"
+KEV_TS_FILE="/tmp/lan-audit.kev.ts"
+LAST_ALERT_FILE="/tmp/lan-audit.last"
+WAN_INTERVAL_SECS=21600
+KEV_INTERVAL_SECS=604800
+RISKY_PORTS="21 23 445 3389 5900"
+INFO_PORTS="80 443 554 8080 9100"
+
+ALERT_FROM="gs-pi1-parents <alerts@notify.georgesleen.com>"
+ALERT_TO="gsleen@gmail.com"
+EXPECTED_DNS=""
+EXPECTED_GW_MAC=""
+WATCH_VENDORS="actiontec,arcadyan,brother,philips,aqara,samsung,apple,tp-link"
+
+[ -r "$CONFIG_FILE" ] && . "$CONFIG_FILE"
+
+log() { logger -t lan-audit "$1"; }
+
+json_escape() {
+  awk '
+    BEGIN { first = 1 }
+    {
+      gsub(/\\/, "\\\\")
+      gsub(/"/, "\\\"")
+      gsub(/\r/, "")
+      if (!first) printf "\\n"
+      printf "%s", $0
+      first = 0
+    }
+  '
+}
+
+send_email() {
+  subject="$1"
+  body="$2"
+
+  if [ ! -s "$KEY_FILE" ]; then
+    log "resend key absent ($KEY_FILE); alert logged only"
+    return 1
+  fi
+  api_key=$(tr -d '\r\n' < "$KEY_FILE")
+  [ -n "$api_key" ] || return 1
+
+  payload="/tmp/lan-audit.payload.$$"
+  resp="/tmp/lan-audit.resp.$$"
+  esc_from=$(printf '%s' "$ALERT_FROM" | json_escape)
+  esc_to=$(printf '%s' "$ALERT_TO" | json_escape)
+  esc_subj=$(printf '%s' "$subject" | json_escape)
+  esc_body=$(printf '%s' "$body" | json_escape)
+
+  printf '{"from":"%s","to":["%s"],"subject":"%s","text":"%s"}\n' \
+    "$esc_from" "$esc_to" "$esc_subj" "$esc_body" > "$payload"
+
+  rc=0
+  if uclient-fetch -q -T 15 \
+      --header="Authorization: Bearer $api_key" \
+      --header="Content-Type: application/json" \
+      --post-file="$payload" \
+      -O "$resp" \
+      "https://api.resend.com/emails" 2>/dev/null; then
+    log "alert email sent to $ALERT_TO"
+  else
+    log "resend request failed: $(cat "$resp" 2>/dev/null)"
+    rc=1
+  fi
+  rm -f "$payload" "$resp"
+  return "$rc"
+}
+
+# Probes a single host across RISKY_PORTS in parallel with a 2-second cap.
+# Prints "OPEN_PORT <ip> <port>" for each port that completes a TCP connect.
+probe_host_ports() {
+  host="$1"
+  pids=""
+  for port in $RISKY_PORTS; do
+    nc "$host" "$port" </dev/null >/dev/null 2>&1 &
+    pids="$pids $!:$port"
+  done
+
+  # Wait up to 2 seconds for fast replies, then kill filtered/hanging probes.
+  alive=0
+  for pair in $pids; do
+    kill -0 "${pair%:*}" 2>/dev/null && alive=1 && break
+  done
+  if [ "$alive" -eq 1 ]; then
+    sleep 2
+  fi
+
+  for pair in $pids; do
+    pid="${pair%:*}"
+    port="${pair#*:}"
+    if kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+    else
+      if wait "$pid" 2>/dev/null; then
+        printf 'OPEN_PORT %s %s\n' "$host" "$port"
+      fi
+    fi
+  done
+}
+
+# Fingerprints an unrecognized LAN host by checking common management ports and
+# fetching its HTTP <title> when port 80 or 8080 is open.
+fingerprint_host() {
+  host="$1"
+  mac="$2"
+  pids=""
+  for port in $INFO_PORTS; do
+    nc "$host" "$port" </dev/null >/dev/null 2>&1 &
+    pids="$pids $!:$port"
+  done
+
+  alive=0
+  for pair in $pids; do
+    kill -0 "${pair%:*}" 2>/dev/null && alive=1 && break
+  done
+  [ "$alive" -eq 1 ] && sleep 2
+
+  open_ports=""
+  http_port=""
+  for pair in $pids; do
+    pid="${pair%:*}"
+    port="${pair#*:}"
+    if kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+    elif wait "$pid" 2>/dev/null; then
+      open_ports="${open_ports:+${open_ports},}${port}"
+      if [ -z "$http_port" ] && { [ "$port" = "80" ] || [ "$port" = "8080" ]; }; then
+        http_port="$port"
+      fi
+    fi
+  done
+
+  title=""
+  if [ -n "$http_port" ]; then
+    page="/tmp/lan-audit.fp.$$"
+    uclient-fetch -q -T 3 -O "$page" "http://${host}:${http_port}/" 2>/dev/null || true
+    if [ -s "$page" ]; then
+      title=$(tr '\r\n' '  ' < "$page" \
+        | awk '{
+            low = tolower($0)
+            s = index(low, "<title")
+            if (s > 0) {
+              rest = substr($0, s)
+              gt = index(rest, ">")
+              if (gt > 0) {
+                rest = substr(rest, gt + 1)
+                e = index(tolower(rest), "</title>")
+                if (e > 1) {
+                  t = substr(rest, 1, e - 1)
+                  gsub(/[ \t]+/, " ", t)
+                  gsub(/^ | $/, "", t)
+                  print substr(t, 1, 60)
+                }
+              }
+            }
+          }')
+    fi
+    rm -f "$page"
+  fi
+
+  info=""
+  [ -n "$open_ports" ] && info="ports=${open_ports}"
+  [ -n "$title" ] && info="${info:+${info} }title=\"${title}\""
+  [ -n "$info" ] && printf 'DEV_INFO %s %s\n' "$mac" "$info"
+}
+
+# Streams the CISA Known Exploited Vulnerabilities catalog once a week and emits
+# matching vendor entries without loading the 2 MB file into shell memory.
+collect_kev() {
+  now="$1"
+  [ -n "$WATCH_VENDORS" ] || return 0
+  last_kev=0
+  [ -r "$KEV_TS_FILE" ] && last_kev=$(cat "$KEV_TS_FILE" 2>/dev/null || echo 0)
+  [ $((now - last_kev)) -ge "$KEV_INTERVAL_SECS" ] || return 0
+
+  kev_tmp="/tmp/lan-audit.kev.$$"
+  if uclient-fetch -q -T 20 -O - \
+      "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json" 2>/dev/null \
+      | awk -v vendors="$WATCH_VENDORS" '
+          BEGIN {
+            n = split(tolower(vendors), vlist, ",")
+            expected = 0
+            seen = 0
+          }
+          /"count":/ && expected == 0 {
+            c = $0
+            sub(/.*"count": */, "", c)
+            sub(/[^0-9].*/, "", c)
+            expected = c + 0
+          }
+          /"cveID":/ {
+            seen++
+            cve = $0
+            sub(/.*"cveID": *"/, "", cve)
+            sub(/".*/, "", cve)
+            vp = ""
+            prod = ""
+          }
+          /"vendorProject":/ {
+            vp = $0
+            sub(/.*"vendorProject": *"/, "", vp)
+            sub(/".*/, "", vp)
+          }
+          /"product":/ {
+            prod = $0
+            sub(/.*"product": *"/, "", prod)
+            sub(/".*/, "", prod)
+            low = tolower(vp " " prod)
+            for (i = 1; i <= n; i++) {
+              if (vlist[i] != "" && index(low, vlist[i]) > 0) {
+                gsub(/ /, "_", vp)
+                printf "KEV %s %s %s\n", cve, vp, prod
+                break
+              }
+            }
+          }
+          END { if (expected <= 0 || seen < expected) exit 1 }
+        ' > "$kev_tmp"; then
+    printf '%s\n' "$now" > "$KEV_TS_FILE"
+    printf 'KEV_CHECKED 1\n'
+    cat "$kev_tmp"
+  fi
+  rm -f "$kev_tmp"
+}
+
+# Gentle /24 ping sweep to refresh ARP on br-lan without flooding the Pi CPU.
+refresh_arp() {
+  route=$(ip -4 -o addr show scope global 2>/dev/null | sh /usr/bin/ts-route.sh 2>/dev/null || true)
+  case "$route" in
+    *.0/24) prefix="${route%.0/24}" ;;
+    *) return 0 ;;
+  esac
+
+  i=1
+  batch=0
+  while [ "$i" -le 254 ]; do
+    ping -c1 -W1 "${prefix}.${i}" >/dev/null 2>&1 &
+    batch=$((batch + 1))
+    if [ "$batch" -ge 32 ]; then
+      wait
+      batch=0
+    fi
+    i=$((i + 1))
+  done
+  wait
+}
+
+collect_snapshot() {
+  now=$(date +%s)
+  printf 'NOW %s\n' "$now"
+
+  gw_ip=$(ip -4 route show default 2>/dev/null \
+    | awk '{for(i=1;i<=NF;i++) if($i=="via") {print $(i+1); exit}}')
+  [ -n "$gw_ip" ] && printf 'GW_IP %s\n' "$gw_ip"
+
+  gw_alive=0
+  if [ -n "$gw_ip" ] && ping -c1 -W2 "$gw_ip" >/dev/null 2>&1; then
+    gw_alive=1
+  fi
+
+  gw_mac=""
+  if [ -n "$gw_ip" ]; then
+    gw_mac=$(ip -4 neigh show "$gw_ip" dev br-lan 2>/dev/null \
+      | awk '{for(i=1;i<=NF;i++) if($i=="lladdr") {print tolower($(i+1)); exit}}')
+    [ -n "$gw_mac" ] && printf 'GW_MAC %s\n' "$gw_mac"
+  fi
+
+  # Fetch gateway status page once if reachable (used for UPnP and upstream DNS).
+  # Keep partial output on rc=4: Actiontec micro_httpd sends the full body and
+  # then resets the TCP socket ("Connection reset prematurely").
+  gw_html="/tmp/lan-audit.gw.$$"
+  rm -f "$gw_html"
+  if [ "$gw_alive" -eq 1 ]; then
+    uclient-fetch -q -T 5 -O "$gw_html" "http://${gw_ip}/" 2>/dev/null || true
+    [ -s "$gw_html" ] || rm -f "$gw_html"
+  fi
+
+  # UPnP check: Broadcom UPnP port 5431 or gateway status page flag.
+  gw_upnp="unknown"
+  if [ "$gw_alive" -eq 1 ]; then
+    upnp_port=0
+    nc "$gw_ip" 5431 </dev/null >/dev/null 2>&1 &
+    p=$!
+    sleep 1
+    if kill -0 "$p" 2>/dev/null; then
+      kill "$p" 2>/dev/null || true
+      wait "$p" 2>/dev/null || true
+    elif wait "$p" 2>/dev/null; then
+      upnp_port=1
+    fi
+
+    upnp_page=""
+    if [ -r "$gw_html" ]; then
+      upnp_page=$(awk -F"'" '/upnp_enable/ { if (NF >= 2) { print $2; exit } }' "$gw_html")
+      if [ -z "$upnp_page" ]; then
+        upnp_page=$(awk -F'"' '/upnp_enable/ { if (NF >= 2) { print $2; exit } }' "$gw_html")
+      fi
+    fi
+
+    if [ "$upnp_port" -eq 1 ] || [ "$upnp_page" = "1" ] || [ "$upnp_page" = "yes" ]; then
+      gw_upnp="1"
+    else
+      gw_upnp="0"
+    fi
+  fi
+  printf 'GW_UPNP %s\n' "$gw_upnp"
+
+  # DNS check: prefer direct DHCP DNS when it points past the gateway; otherwise
+  # read the gateway's upstream DNS servers when exposed.
+  dhcp_dns=$(awk '$1=="nameserver" { if (!seen[$2]++) out = (out ? out "," $2 : $2) } END { print out }' \
+    /tmp/resolv.conf.d/resolv.conf.auto 2>/dev/null || true)
+  gw_dns=""
+  if [ -n "$dhcp_dns" ] && [ "$dhcp_dns" != "$gw_ip" ]; then
+    gw_dns="$dhcp_dns"
+  elif [ -r "$gw_html" ]; then
+    gw_dns=$(awk -F"'" '/wanEthStatus_DNSServer/ { if (NF >= 2) { gsub(/&#44;/, ",", $2); gsub(/[ \t]/, "", $2); print $2; exit } }' "$gw_html")
+  fi
+  [ -z "$gw_dns" ] && gw_dns="$dhcp_dns"
+  [ -n "$gw_dns" ] && printf 'GW_DNS %s\n' "$gw_dns"
+  rm -f "$gw_html"
+
+  # Rate-limited WAN exposure check via Shodan InternetDB.
+  last_wan=0
+  [ -r "$WAN_TS_FILE" ] && last_wan=$(cat "$WAN_TS_FILE" 2>/dev/null || echo 0)
+  if [ $((now - last_wan)) -ge "$WAN_INTERVAL_SECS" ]; then
+    wan_ip=$(uclient-fetch -q -T 5 -O - "https://api.ipify.org" 2>/dev/null | tr -d '\r\n' || true)
+    if [ -n "$wan_ip" ]; then
+      printf 'WAN_IP %s\n' "$wan_ip"
+      shodan_err="/tmp/lan-audit.shodan.err.$$"
+      shodan=$(uclient-fetch -T 8 -O - "https://internetdb.shodan.io/${wan_ip}" 2>"$shodan_err" || true)
+      if [ -n "$shodan" ] && printf '%s' "$shodan" | grep -q '"ports"'; then
+        printf '%s\n' "$now" > "$WAN_TS_FILE"
+        ports=$(printf '%s' "$shodan" \
+          | sed -n 's/.*"ports":[^[]*\[\([^]]*\)\].*/\1/p' \
+          | tr -d ' \r\n')
+        printf 'WAN_PORTS %s\n' "$ports"
+      elif grep -q 'HTTP error 404' "$shodan_err" 2>/dev/null; then
+        printf '%s\n' "$now" > "$WAN_TS_FILE"
+        printf 'WAN_PORTS\n'
+      fi
+      rm -f "$shodan_err"
+    fi
+  fi
+
+  # Weekly CISA KEV active-exploit watch for watched LAN vendors.
+  collect_kev "$now"
+
+  # Refresh ARP and list reachable/stale neighbors (skip rescue subnet).
+  refresh_arp
+  state_ref="$WORK_STATE"
+  [ -r "$state_ref" ] || state_ref="$PERSIST_STATE"
+  neigh_ips=""
+  while read -r ip mac; do
+    [ -n "$ip" ] && [ -n "$mac" ] || continue
+    case "$ip" in
+      192.168.99.*) continue ;;
+    esac
+    printf 'NEIGH %s %s\n' "$ip" "$mac"
+    neigh_ips="$neigh_ips $ip"
+    # Fingerprint unrecognized hardware MACs so new-device alerts identify the box.
+    case "$mac" in
+      ?[048c]:*)
+        if [ -r "$state_ref" ] && ! grep -Fq "KNOWN_MAC $mac" "$state_ref"; then
+          fingerprint_host "$ip" "$mac"
+        fi
+        ;;
+    esac
+  done <<EOF
+$(ip -4 neigh show dev br-lan 2>/dev/null | awk '
+  $NF ~ /^(REACHABLE|STALE|DELAY|PROBE)$/ {
+    mac = ""
+    for (i = 1; i <= NF; i++) if ($i == "lladdr") mac = tolower($(i+1))
+    if (mac != "") print $1, mac
+  }
+')
+EOF
+
+  # Probe risky ports on active LAN hosts.
+  for ip in $neigh_ips; do
+    probe_host_ports "$ip"
+  done
+}
+
+mode="run"
+case "${1:-}" in
+  --dry-run) mode="dry" ;;
+  --test-email) mode="test" ;;
+  "") ;;
+  *) echo "usage: lan-audit-run [--dry-run|--test-email]" >&2; exit 2 ;;
+esac
+
+if [ "$mode" = "test" ]; then
+  host=$(uci -q get system.@system[0].hostname || hostname)
+  now_str=$(date -u '+%Y-%m-%d %H:%M UTC')
+  if send_email "[$host] LAN monitor test email" \
+      "Test alert from $host at $now_str. Resend delivery is working."; then
+    echo "test email sent to $ALERT_TO"
+    exit 0
+  fi
+  echo "test email failed (check $KEY_FILE and logread -e lan-audit)" >&2
+  exit 1
+fi
+
+snap="/tmp/lan-audit.snap.$$"
+trap 'rm -f "$snap"' EXIT
+collect_snapshot > "$snap"
+
+if [ "$mode" = "dry" ]; then
+  dry_state="/tmp/lan-audit.dry.$$"
+  [ -r "$PERSIST_STATE" ] && cp "$PERSIST_STATE" "$dry_state"
+  echo "=== SNAPSHOT ==="
+  cat "$snap"
+  echo "=== ALERTS ==="
+  STATE_FILE="$dry_state" EXPECTED_DNS="$EXPECTED_DNS" EXPECTED_GW_MAC="$EXPECTED_GW_MAC" \
+    sh /usr/bin/lan-audit.sh < "$snap" || true
+  rm -f "$dry_state"
+  exit 0
+fi
+
+# Work in /tmp and sync back to /etc only when state changes, minimizing SD wear.
+if [ ! -f "$WORK_STATE" ] && [ -r "$PERSIST_STATE" ]; then
+  cp "$PERSIST_STATE" "$WORK_STATE"
+fi
+
+alerts=$(STATE_FILE="$WORK_STATE" EXPECTED_DNS="$EXPECTED_DNS" EXPECTED_GW_MAC="$EXPECTED_GW_MAC" \
+  sh /usr/bin/lan-audit.sh < "$snap") || exit $?
+
+if [ ! -f "$PERSIST_STATE" ] || ! cmp -s "$WORK_STATE" "$PERSIST_STATE"; then
+  mkdir -p "$(dirname "$PERSIST_STATE")"
+  cp "$WORK_STATE" "${PERSIST_STATE}.tmp"
+  mv "${PERSIST_STATE}.tmp" "$PERSIST_STATE"
+fi
+
+if [ -n "$alerts" ]; then
+  printf '%s\n' "$alerts" > "$LAST_ALERT_FILE"
+  printf '%s\n' "$alerts" | while IFS= read -r line; do
+    log "ALERT: $line"
+  done
+  host=$(uci -q get system.@system[0].hostname || hostname)
+  now_str=$(date -u '+%Y-%m-%d %H:%M UTC')
+  body=$(printf 'Security findings on %s (%s):\n\n%s\n' "$host" "$now_str" "$alerts")
+  send_email "[$host] LAN security alert" "$body" || true
+fi
+
+exit 0

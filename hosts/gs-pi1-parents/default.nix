@@ -55,6 +55,7 @@ let
     in
     if v == "" then default else v;
   tsAuthkey = envOr "pi_parents_ts_authkey" "";
+  resendApiKey = envOr "resend_notify_georgesleen_com_send_only_key" "";
 
   # Shared with every other host here, so a new device is added in one place.
   authorizedKeys = pkgs.writeText "authorized_keys" (
@@ -70,7 +71,11 @@ let
     substitute ${./files/uci-defaults/95-tailscale.in} \
       $out/etc/uci-defaults/95-tailscale \
       --subst-var-by TS_AUTHKEY ${lib.escapeShellArg tsAuthkey}
-    chmod +x $out/etc/uci-defaults/90-net $out/etc/uci-defaults/91-ssh $out/etc/uci-defaults/95-tailscale
+    substitute ${./files/uci-defaults/96-lan-audit.in} \
+      $out/etc/uci-defaults/96-lan-audit \
+      --subst-var-by RESEND_API_KEY ${lib.escapeShellArg resendApiKey}
+    chmod +x $out/etc/uci-defaults/90-net $out/etc/uci-defaults/91-ssh \
+      $out/etc/uci-defaults/95-tailscale $out/etc/uci-defaults/96-lan-audit
     mkdir -p $out/etc/dropbear
     cp ${authorizedKeys} $out/etc/dropbear/authorized_keys
     chmod 600 $out/etc/dropbear/authorized_keys
@@ -81,8 +86,12 @@ let
     mkdir -p $out/usr/bin $out/etc/hotplug.d/iface
     cp ${./files/usr/bin/ts-advertise-routes} $out/usr/bin/ts-advertise-routes
     cp ${./ts-route.sh} $out/usr/bin/ts-route.sh
+    cp ${./files/usr/bin/lan-audit-run} $out/usr/bin/lan-audit-run
+    cp ${./lan-audit.sh} $out/usr/bin/lan-audit.sh
     cp ${./files/etc/hotplug.d/iface/99-tailscale-routes} $out/etc/hotplug.d/iface/99-tailscale-routes
-    chmod +x $out/usr/bin/ts-advertise-routes $out/usr/bin/ts-route.sh $out/etc/hotplug.d/iface/99-tailscale-routes
+    chmod +x $out/usr/bin/ts-advertise-routes $out/usr/bin/ts-route.sh \
+      $out/usr/bin/lan-audit-run $out/usr/bin/lan-audit.sh \
+      $out/etc/hotplug.d/iface/99-tailscale-routes
   '';
 in
 openwrt-imagebuilder.lib.build (

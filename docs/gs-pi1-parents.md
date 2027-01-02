@@ -106,12 +106,34 @@ zcat <out>/openwrt-*-squashfs-factory.img.gz | sudo dd of=/dev/sdX bs=4M \
 Check the target device with `lsblk` first; `dd` to the wrong one is
 unrecoverable.
 
+## LAN security monitor
+
+`96-lan-audit` schedules `sh /usr/bin/lan-audit-run` every 30 minutes via `crond`.
+The decision half, `lan-audit.sh`, is dependency-free and covered by the
+`lan-audit` check suite. It alerts once per new regression and deduplicates in
+`/etc/lan-audit/state` (working in `/tmp` and syncing back to flash only when
+state changes):
+
+- Gateway UPnP enabled (`5431/tcp` open or status page `upnp_enable=1`).
+- Gateway MAC change (ARP spoofing or rogue gateway).
+- Router DNS change away from baseline or `EXPECTED_DNS`.
+- WAN ports exposed in Shodan InternetDB (checked every 6 hours).
+- Risky LAN ports open (`21`, `23`, `445`, `3389`, `5900`).
+- New non-randomized hardware MAC continuously present for 24 hours, enriched with open management ports and HTTP `<title>` when available.
+- Weekly CISA KEV active-exploit watch for watched LAN vendors (`WATCH_VENDORS` in `/etc/lan-audit/config`), alerting once on newly added CVE IDs.
+
+Alerts send over HTTPS (`uclient-fetch`) through Resend from
+`alerts@notify.georgesleen.com` to `gsleen@gmail.com` when
+`/etc/lan-audit/resend.key` is populated. Without the key, alerts log to syslog
+(`logread -e lan-audit`) and `/tmp/lan-audit.last`.
+
 ## Secrets
 
-Needs one flat key in `secrets/secrets.yaml`:
+Needs one required key and one optional key in `secrets/secrets.yaml`:
 
 ```
 pi_parents_ts_authkey: "tskey-auth-..."
+resend_notify_georgesleen_com_send_only_key: "re_..."   # optional; Resend send-only API key
 ```
 
 It is deliberately its own key rather than reusing `openwrt_one_ts_authkey`, so
@@ -126,3 +148,4 @@ unauthenticated.
 - `hosts/gs-pi1-parents/ts-route.sh` + `files/etc/hotplug.d/iface/99-tailscale-routes`: the advertised subnet is re-derived on **every** lan ifup, not once in `uci-defaults`. uci-defaults run only on the first boot of a clean flash and then delete themselves, so a board first-booted on one LAN for testing would advertise that subnet forever after being moved to its real network, with no visible error. Hotplug also covers a DHCP move and a cable replug without a reflash. The decision half is dependency-free (its own network maths rather than OpenWrt's `ipcalc.sh`) so the `ts-route` suite can run it. Note the `tailscale0` guard there was **proven dead on first write**: every fixture used a 100.x address, so the tailnet-range check shadowed it and deleting the interface check left the suite green. It only became load-bearing once a fixture gave tailscale0 a non-100.x address (real under Headscale or a custom pool).
 - `hosts/gs-pi1-parents/files/uci-defaults/` numbering (`90-net`, `91-ssh`, `95-tailscale`): uci-defaults run in **lexical order and the stock image ships its own**, numbered up to `50-*` (`15_odhcpd`, `50-dropbear`, `50-root-passwd`, ...). At `10-net` this ran *before* stock `15_odhcpd`, which rewrites `dhcpv4`/`dhcpv6`/`ra` back to `'server'`, so the board sat on the host LAN as a DHCPv6 server and RA source. `ignore='1'` survived because `15_odhcpd` does not set it, which made it look like the script had worked: DHCPv4 really was off and nothing listened on port 67. Diagnosed 2026-09-04 by listing `/rom/etc/uci-defaults/`. Keep every script here **above 50**.
 - `hosts/gs-pi1-parents/default.nix` and every caller using `sh <path>`: the OpenWrt **ImageBuilder does not preserve the executable bit** from the `files/` tree. The scripts are `r-xr-xr-x` in the Nix store and arrive as `0644` in the image, so `/usr/bin/ts-advertise-routes` failed with "Permission denied" and the subnet route was silently never advertised (only the exit-node `0.0.0.0/0` showed up). uci-defaults hid the same problem because OpenWrt **sources** those rather than executing them, and hotplug scripts are sourced too. Invoke anything else as `sh <path>`; the `chmod +x` in the Nix build is cosmetic.
+- `hosts/gs-pi1-parents/files/usr/bin/lan-audit-run:163` keep `$gw_html` on `uclient-fetch` exit 4: Actiontec T3200M `micro_httpd` sends the full body and then resets the TCP connection ("Connection reset prematurely"), so checking `[ -s "$gw_html" ]` keeps the fetched page instead of discarding it.

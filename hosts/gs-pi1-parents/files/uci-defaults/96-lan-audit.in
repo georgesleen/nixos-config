@@ -1,0 +1,23 @@
+#!/bin/sh
+# Configures periodic LAN security auditing on gs-pi1-parents. @RESEND_API_KEY@
+# is substituted from sops at build time when present; if empty, alerts still
+# log to syslog and /tmp/lan-audit.last until /etc/lan-audit/resend.key is added.
+
+mkdir -p /etc/lan-audit /etc/crontabs
+chmod 700 /etc/lan-audit
+
+if [ -n '@RESEND_API_KEY@' ]; then
+    printf '%s\n' '@RESEND_API_KEY@' > /etc/lan-audit/resend.key
+    chmod 600 /etc/lan-audit/resend.key
+fi
+
+cron_line='*/30 * * * * sh /usr/bin/lan-audit-run'
+touch /etc/crontabs/root
+if ! grep -Fq '/usr/bin/lan-audit-run' /etc/crontabs/root; then
+    printf '%s\n' "$cron_line" >> /etc/crontabs/root
+fi
+
+/etc/init.d/cron enable
+/etc/init.d/cron restart
+
+exit 0

@@ -34,6 +34,11 @@ set dhcp.lan.ignore='1'
 set dhcp.lan.dhcpv4='disabled'
 set dhcp.lan.dhcpv6='disabled'
 set dhcp.lan.ra='disabled'
+
+# Bind dnsmasq to loopback only so port 53 is never exposed on the host LAN
+# while first-boot resolution via 127.0.0.1 still works before Tailscale starts.
+del dhcp.@dnsmasq[0].interface
+add_list dhcp.@dnsmasq[0].interface='lo'
 UCI
 
 uci commit
