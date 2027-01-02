@@ -137,31 +137,6 @@ their own Tailscale. The node key persists across reboots (disable key expiry on
 the node in the admin console); a `sysupgrade -n` wipes state and the reusable
 key re-joins.
 
-## gs-server Wi-Fi failover
-
-`hosts/gs-server/wifi.nix` makes gs-server join this router's AP automatically
-as a backup uplink. The wired `enp0s31f6` link stays primary: the Wi-Fi profile
-takes route metric 700 and DNS priority 200, both worse than NetworkManager's
-ethernet defaults (metric 100), so Wi-Fi carries traffic only when the wire is
-down. The association is held at all times, so the switch-over needs no
-reconnect.
-
-The AP SSID and password come from the same two sops keys the router image uses
-(`openwrt_one_ap_ssid`, `openwrt_one_ap_key`), rendered into an env file that
-`networking.networkmanager.ensureProfiles.environmentFiles` reads, so neither
-value reaches the nix store or git. gs-server is now an age recipient of
-`secrets/secrets.yaml`.
-
-Both links land on the same subnet: this router's AP (`phy0-ap0`) is bridged
-into `br-lan`, so a Wi-Fi client gets a `192.168.10.x` lease from the same pool
-as the wired ports. Verified 2026-08-23: wired `192.168.10.227`, Wi-Fi
-`192.168.10.228`, wired default route metric 100 against the Wi-Fi's 700.
-gs-server keeps its Tailscale address (`100.111.59.110`) across the switch
-either way.
-
-gs-server's BCM4352 card works only with the unmaintained `broadcom_sta` driver;
-see the security caveat in `CLAUDE.md` Workarounds.
-
 ## Secrets
 
 Wi-Fi credentials (and the Tailscale auth key) are sops-encrypted in
@@ -270,7 +245,7 @@ ifup lan && /etc/init.d/dnsmasq restart
 
 [ib]: https://github.com/astro/nix-openwrt-imagebuilder
 
-## Workarounds: gs-openwrt-one and gs-server Wi-Fi
+## Workarounds: gs-openwrt-one
 
 
 - `hosts/gs-openwrt-one/files/uci-defaults/10-wisp`: `network.lan.netmask` is set alongside `ipaddr`. OpenWrt 25.12's `config_generate` writes the board default address as a CIDR `list ipaddr '192.168.1.1/24'` instead of the old `option ipaddr` + `option netmask` pair, so `uci set network.lan.ipaddr='192.168.10.1'` replaced the list and dropped the prefix; br-lan came up `192.168.10.1/32`. `/etc/init.d/dnsmasq` derives its pool with `ipcalc.sh <addr>/<prefix> <start> <limit>`, which exits 1 on a /32 ("network too small"), so it wrote no `dhcp-range` at all and dnsmasq started DNS-only and never bound port 67. Symptom is a healthy-looking router (uplink, Tailscale, SSH, DNS all fine) that hands out zero addresses, with an empty `/tmp/dhcp.leases`. Diagnosed 2026-08-26 after the 25.12.5 move (`ac847b0`); troubleshooting chain in `docs/gs-openwrt-one.md`.
@@ -280,8 +255,4 @@ ifup lan && /etc/init.d/dnsmasq restart
 - `make gs-openwrt-one-flash` and the dropbear pre-auth timeout: answering the SSH host-key prompt slowly kills the flash. Dropbear drops unauthenticated connections at **300s**, and the host-key prompt happens before auth, so the `cat | ssh` copy never runs and the checksum guard aborts with `Connection closed`. Before the fix below, every `sysupgrade -n` regenerated the host key, so it had to be cleared (`ssh-keygen -R <addr>`) **before** running make, not after, and verified by matching it over Tailscale, which the LAN cannot forge.
 - `hosts/gs-openwrt-one/default.nix` `sshHostKey`: the dropbear host key is now a fixed key baked into the image from sops (`openwrt_one_ssh_host_key`, base64-encoded), instead of one dropbear generates fresh on every clean flash, so `sysupgrade -n` no longer rotates the SSH fingerprint. Only covers the **LAN** path (dropbear); Tailscale SSH is a separate embedded server with its own host key tied to node identity, and that one still churns with the "new node every reflash" issue below (deliberately left as-is, 2026-09-05). **Must be dropbear's own binary key format, not OpenSSH PEM**: dropbear's OpenWrt build can't parse PEM, and a file it can't parse is treated as absent rather than rejected with an error, so it silently generated (and overwrote) a fresh key at boot with no indication the pin had failed. Generate with `dropbearkey -t ed25519 -f <path>` (from `pkgs.dropbear`), not `ssh-keygen`.
 - `hosts/gs-openwrt-one` and `gs-pi1-parents` register a **new** Tailscale node on every `sysupgrade -n`/re-image, never reconnecting to the old one: node identity lives entirely in `/etc/tailscale/tailscaled.state`, which the wipe destroys, and the reusable auth key only authorizes a join, it does not restore identity. Full explanation and the save/restore procedure (race-free from an SD card, racy over a remote sysupgrade like gs-openwrt-one's) is in `docs/tailscale-node-identity.md`. For gs-openwrt-one specifically there is no card to pre-seed onto, so the accepted cost is a stale device left in the tailnet admin console after every flash; clean it up via the API (`tailscale_api_key` in sops) rather than the LAN-unreachable web UI flow.
-- `hosts/gs-server/win11-vm.nix` + `win11-forward.sh`: the win11 guest moved off macvtap (`<interface type='direct'>` on `enp0s31f6`) onto libvirt's NAT bridge at a fixed `192.168.122.248`. macvtap cannot ride a Wi-Fi uplink at all: an 802.11 station may present only its own MAC to the AP, so the AP silently drops the guest's frames. A libvirt qemu hook (`60-win11-network`) installs DNAT plus FORWARD accept rules at domain start and removes them at stop, so the guest answers on gs-server's own addresses. Both jumps are inserted at the head of their chains because libvirt's own FORWARD rules end in a REJECT for anything entering virbr0 that conntrack does not already know; a libvirt network restart while the domain runs would re-insert libvirt's jump above ours, so restart the domain after restarting the network. Cost of the move: Steam Remote Play discovery (UDP broadcast 27036) cannot cross NAT, so Moonlight is now the only streaming path.
-
-- `hosts/gs-server/wifi.nix` `allowInsecurePredicate`: gs-server's BCM4352 [14e4:43b1] is driven only by `broadcom_sta`, which nixpkgs marks insecure (unfixed CVE-2019-9501/9502, remote code execution from crafted Wi-Fi frames, unmaintained since 2016). No in-tree driver claims the chip, so the predicate allows that one package by name (`lib.getName`, not the versioned derivation name, which carries the kernel version and would break eval on every kernel bump). Retire the whole driver stanza if a mainline-supported USB adapter replaces the card.
-- `hosts/gs-server/wifi.nix` route metrics: failover is done with route metric 700 and DNS priority 200 on the Wi-Fi profile, not by keeping the radio down, so the association is already up when the wire drops. NetworkManager gives ethernet metric 100, so the wire wins whenever it is up.
 

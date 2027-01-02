@@ -4,7 +4,7 @@ Guidance for Claude Code in this repository.
 
 ## Key Commands
 
-Replace `<host>` with one of: `gs-framework-13-pro`, `gs-server`, `gs-pi4`.
+Replace `<host>` with one of: `gs-framework-13-pro`, `gs-pi4`.
 
 ```bash
 sudo nixos-rebuild switch --flake .#<host>   # apply system + home-manager changes
@@ -41,7 +41,7 @@ The config is split into boilerplate (how things are wired) and configuration
   its NixOS half, `home.nix` its home-manager half (either may be absent),
   next to its scripts, tests and `NOTES.md`.
 - `roles/`: lists of features. `base.nix` (every host), `laptop.nix`,
-  `server.nix`, `pi.nix`. Listing a feature once turns on both halves.
+  `pi.nix`. Listing a feature once turns on both halves.
 - `hosts/<host>/`: a role, hardware, and what only that host has.
 - `pkgs/`: the overlay of packages defined or patched here (`default.nix`);
   each patch sits next to the package it changes. gs-pi4 takes
@@ -49,12 +49,12 @@ The config is split into boilerplate (how things are wired) and configuration
 - `tools/`: scripts that are not part of any host (`systemd-order-cycles.sh`).
 - `docs/`: runbooks that span several features.
 
-Hosts: `gs-framework-13-pro` (daily driver), `gs-server` (win11 VM via
-libvirt/vfio), `gs-pi4` (media server, built via QEMU binfmt emulation; its
-services live in the private `nixos-pi4` input). The Framework runs the SSD,
-SSH host key (sops identity) and Tailscale state of the retired T480s, so T480s
-mentions in notes are history. Two OpenWrt images are built too:
-`gs-openwrt-one` (the router) and `gs-pi1-parents` (a remote exit node).
+Hosts: `gs-framework-13-pro` (daily driver), `gs-pi4` (media server, built via
+QEMU binfmt emulation; its services live in the private `nixos-pi4` input). The
+Framework runs the SSD, SSH host key (sops identity) and Tailscale state of the
+retired T480s, so T480s mentions in notes are history. Two OpenWrt images are
+built too: `gs-openwrt-one` (the router) and `gs-pi1-parents` (a remote exit
+node).
 
 Desktop: sway only (Wayland), via greetd; standalone GNOME pieces (polkit
 agent, gnome-keyring), no GNOME Shell. nixpkgs is `nixos-unstable`.
@@ -71,7 +71,7 @@ Notes that span features:
 - Agent skills and MCP servers, for every harness: `features/agents/NOTES.md`.
   Add them there; the skill folders in `~` are read-only.
 - Router and remote gateway: `docs/gs-openwrt-one.md`, `docs/gs-pi1-parents.md`.
-  Read them before editing either OpenWrt host or `hosts/gs-server/wifi.nix`.
+  Read them before editing either OpenWrt host.
 - gs-pi4 media pipeline ("nothing was grabbed"): `docs/gs-pi4-media.md`. Read
   it before touching the arrs, Jellyfin, qBittorrent or the quality guards.
 - gs-pi4 host, drive, boot ordering and memory pressure: `hosts/gs-pi4/NOTES.md`.
@@ -84,8 +84,7 @@ Notes that span features:
 
 Managed with [sops-nix](https://github.com/Mic92/sops-nix). `.sops.yaml` lists
 age recipients (post-quantum hybrid `age1pq1...` keys: one personal key in
-`~/.config/sops/age/keys.txt` and one per host in `/var/lib/sops-nix/key.txt`;
-`gs-server` still uses its legacy SSH-derived key until migrated).
+`~/.config/sops/age/keys.txt` and one per host in `/var/lib/sops-nix/key.txt`).
 Encrypted secrets live in `secrets/secrets.yaml`; decrypted values land at
 `/run/secrets/<name>` at activation. Claude is blocked from reading them
 (`features/claude/NOTES.md`).

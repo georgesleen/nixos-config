@@ -131,9 +131,6 @@ in
   };
   # Networking
   networking.hostName = "gs-framework-13-pro";
-  networking.hosts = {
-    "100.111.59.110" = [ "gs-server" ];
-  };
   networking.networkmanager = {
     enable = true;
     settings.connectivity = {

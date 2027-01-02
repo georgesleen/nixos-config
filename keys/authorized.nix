@@ -1,6 +1,6 @@
 # George's SSH public keys, one per device, authorized on every host here.
 #
-# Single source of truth: gs-pi4 and gs-server read this list directly, and
+# Single source of truth: gs-pi4 reads this list directly, and
 # both OpenWrt images render it into /etc/dropbear/authorized_keys at build
 # time. Adding a device is one line here; the literal used to be copy-pasted
 # into four files, where forgetting one is a silent lockout discovered only

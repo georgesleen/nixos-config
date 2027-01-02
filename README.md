@@ -53,7 +53,6 @@ Build without activating or flashing:
 
 ```bash
 make build-gs-framework-13-pro
-make build-gs-server
 make build-gs-pi4
 make gs-openwrt-one
 make gs-pi1-parents
@@ -160,8 +159,7 @@ Windows uses the existing Windows and VirtIO ISOs in `~/Media/Disk Images`.
 Complete its normal installer, account and licensing screens in virt-manager.
 The additional `WORKSTATION` CD contains `INSTALL.txt` and
 `Setup-Workstation.ps1` for signed guest tools, key-only SSH and the work share
-at `W:`. Credentials never enter the Nix store. Its SPICE/QXL display is 2D;
-heavy CAD and Windows gaming remain on the server.
+at `W:`. Credentials never enter the Nix store. Its SPICE/QXL display is 2D.
 
 ```bash
 virsh -c qemu:///system start ubuntu-tools
@@ -200,7 +198,7 @@ Keep the tracked definition and shared work folder for later reuse.
 - `features/<name>/`: one folder per thing the system does: `default.nix`
   (NixOS), `home.nix` (home-manager), its scripts and tests, and `NOTES.md`
   with the history behind it.
-- `roles/`: lists of features (`base`, `laptop`, `server`, `pi`).
+- `roles/`: lists of features (`base`, `laptop`, `pi`).
 - `hosts/<host>/`: a role, hardware, and anything only that host has.
 - `pkgs/`: packages defined or patched here, patches beside their package.
 - `tools/`: scripts not tied to a host.

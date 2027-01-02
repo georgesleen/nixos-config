@@ -121,7 +121,6 @@
           host = ./hosts/gs-pi4;
           overlays = [ (import ./pkgs/helix/cross.nix { inherit (inputs) helix nixpkgs; }) ];
         };
-        gs-server = mkHost { host = ./hosts/gs-server; };
       };
 
       # OpenWrt One firmware image (WISP mode). ImageBuilder is x86_64-linux
