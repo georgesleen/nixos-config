@@ -430,7 +430,7 @@ esac
 if [ "$mode" = "test" ]; then
   host=$(uci -q get system.@system[0].hostname || hostname)
   now_str=$(date -u '+%Y-%m-%d %H:%M UTC')
-  if send_email "$TEST_TO" "[$host] LAN monitor test email" \
+  if send_email "$TEST_TO" "Home network monitor test email" \
       "Test alert from $host at $now_str. Resend delivery is working."; then
     echo "test email sent to $TEST_TO"
     exit 0
@@ -477,7 +477,7 @@ if [ -n "$alerts" ]; then
   host=$(uci -q get system.@system[0].hostname || hostname)
   now_str=$(date -u '+%Y-%m-%d %H:%M UTC')
   body=$(printf 'Security findings on %s (%s):\n\n%s\n' "$host" "$now_str" "$alerts")
-  send_email "$ALERT_TO" "[$host] LAN security alert" "$body" || true
+  send_email "$ALERT_TO" "Home network security alert" "$body" || true
 fi
 
 exit 0
