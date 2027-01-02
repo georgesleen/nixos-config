@@ -26,7 +26,7 @@ ALERT_FROM="gs-pi1-parents <alerts@notify.georgesleen.com>"
 ALERT_TO="gsleen@gmail.com"
 EXPECTED_DNS=""
 EXPECTED_GW_MAC=""
-WATCH_VENDORS="actiontec,arcadyan,brother,philips,aqara,samsung,apple,tp-link"
+WATCH_VENDORS="actiontec,arcadyan,brother,philips,aqara"
 
 [ -r "$CONFIG_FILE" ] && . "$CONFIG_FILE"
 
