@@ -22,7 +22,7 @@ KEV_INTERVAL_SECS=604800
 RISKY_PORTS="21 23 445 3389 5900"
 INFO_PORTS="80 443 554 8080 9100"
 
-ALERT_FROM="gs-pi1-parents <alerts@notify.georgesleen.com>"
+ALERT_FROM="Home Network Alerts <alerts@notify.georgesleen.com>"
 ALERT_TO="gsleen@gmail.com,darrensleen@gmail.com,elizabethsleen@gmail.com"
 TEST_TO="gsleen@gmail.com"
 EXPECTED_DNS=""
