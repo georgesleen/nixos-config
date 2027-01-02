@@ -18,12 +18,19 @@ let
   # forever trying to enable it (see NOTES.md).
   dpmsOffCmd = "${pkgs.writeShellScript "outputs-power-off" ''
     ${lib.optionalString config.services.way-displays.enable "${systemctl} --user stop way-displays.service || true"}
+    ${batteryIdle}/bin/battery-idle kbd-off || true
     ${pkgs.sway}/bin/swaymsg "output * power off"
   ''}";
   dpmsOnCmd = "${pkgs.writeShellScript "outputs-power-on" ''
     ${pkgs.sway}/bin/swaymsg "output * power on" || true
+    ${batteryIdle}/bin/battery-idle kbd-restore || true
     ${lib.optionalString config.services.way-displays.enable "${systemctl} --user start --no-block way-displays.service || true"}
     ${lib.optionalString config.programs.waybar.enable "${systemctl} --user restart --no-block waybar-heal.service || true"}
+  ''}";
+  unlockWakeCmd = "${pkgs.writeShellScript "unlock-wake" ''
+    [ "''${SERVICE_RESULT:-}" = success ] || exit 0
+    ${lib.optionalString batteryIdleEnabled "${restoreBattery} || true"}
+    ${dpmsOnCmd}
   ''}";
   batteryIdleEnabled = osConfig.gs.desktop.batteryIdle;
   batteryIdle = pkgs.writeShellApplication {
@@ -103,7 +110,10 @@ in
       Environment = "WAYLAND_DISPLAY=wayland-1";
       ExecStart = "${osConfig.programs.hyprlock.package}/bin/hyprlock --config %t/screen-lock/hyprlock.conf";
       ExecStartPre = "${lockAssets}/bin/lock-screen-assets ${config.xdg.configHome}/hypr/hyprlock.conf %t/screen-lock";
-      ExecStopPost = lib.optional config.programs.waybar.enable "-${systemctl} --user restart --no-block waybar-heal.service";
+      ExecStopPost = [
+        "-${unlockWakeCmd}"
+      ]
+      ++ lib.optional config.programs.waybar.enable "-${systemctl} --user restart --no-block waybar-heal.service";
       NotifyAccess = "main";
       Restart = "on-failure";
       RestartSec = 1;
@@ -121,8 +131,11 @@ in
   systemd.user.services.swayidle.Service = {
     ExecStartPre =
       lib.optional batteryIdleEnabled restoreBattery
+      ++ [ "${batteryIdle}/bin/battery-idle kbd-restore" ]
       ++ lib.optional config.services.way-displays.enable dpmsOnCmd;
-    ExecStopPost = lib.optional batteryIdleEnabled restoreBattery;
+    ExecStopPost = lib.optional batteryIdleEnabled restoreBattery ++ [
+      "${batteryIdle}/bin/battery-idle kbd-restore"
+    ];
   };
   # VLC 3.x and other XWayland players do not implement zwp_idle_inhibit_manager_v1;
   # hold a Wayland idle inhibitor while PipeWire audio plays and release on pause.

@@ -23,13 +23,17 @@ let
     text = ''
       notification=
 
-      # Shows the command of the sudo process behind D-Bus client $1.
-      show_command() {
-        local pid body
+      # Resolves the PID of D-Bus client $1.
+      client_pid() {
+        local pid
         pid=$(busctl call org.freedesktop.DBus /org/freedesktop/DBus \
-          org.freedesktop.DBus GetConnectionUnixProcessID s "$1") || return 0
-        pid="''${pid#u }"
-        [ "$(cat "/proc/$pid/comm")" = sudo ] || return 0
+          org.freedesktop.DBus GetConnectionUnixProcessID s "$1") || return 1
+        printf '%s\n' "''${pid#u }"
+      }
+
+      # Shows the command of the sudo process $1.
+      show_command() {
+        local pid="$1" body
         body=$(${sudoPrompt.text} notification "$(ps -o tty= -p "$pid")" <"/proc/$pid/cmdline")
         [ -n "$body" ] || return 0
         notification=$(runuser -u ${user} -- ${sudoPrompt.show} "Touch the reader to run as root" "$body") || true
@@ -44,10 +48,20 @@ let
         | ${decide} \
         | while read -r state client; do
             if [ "$state" = on ]; then
-              echo timer > ${led}/trigger
-              echo 250 > ${led}/delay_on
-              echo 250 > ${led}/delay_off
-              show_command "$client" || true
+              pid=$(client_pid "$client") || pid=
+              comm=
+              if [ -n "$pid" ] && [ -r "/proc/$pid/comm" ]; then
+                comm=$(cat "/proc/$pid/comm") || comm=
+              fi
+              # Hyprlock prints its own prompt and keeps fprintd open across DPMS-off.
+              if [ "$comm" != hyprlock ]; then
+                echo timer > ${led}/trigger
+                echo 250 > ${led}/delay_on
+                echo 250 > ${led}/delay_off
+                if [ "$comm" = sudo ]; then
+                  show_command "$pid" || true
+                fi
+              fi
             else
               ${restoreLed}
               hide_command

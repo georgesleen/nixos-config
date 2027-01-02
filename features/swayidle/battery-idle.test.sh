@@ -10,13 +10,20 @@ export BATTERY_IDLE_STATE="$fixture/state"
 export BATTERY_IDLE_FIXTURE="$fixture"
 export PATH="$fixture/bin:$PATH"
 mkdir -p "$fixture/bin" "$BATTERY_IDLE_SYSFS/class/power_supply/BAT1" \
-    "$BATTERY_IDLE_SYSFS/class/backlight/intel_backlight"
+    "$BATTERY_IDLE_SYSFS/class/backlight/intel_backlight" \
+    "$BATTERY_IDLE_SYSFS/class/leds/chromeos::kbd_backlight"
 backlight="$BATTERY_IDLE_SYSFS/class/backlight/intel_backlight"
+kbd="$BATTERY_IDLE_SYSFS/class/leds/chromeos::kbd_backlight"
 cat > "$fixture/bin/brightnessctl" <<'STUB'
 #!/usr/bin/env bash
-printf '%s\n' "$3" > "$BATTERY_IDLE_SYSFS/class/backlight/intel_backlight/brightness"
+dev="${1#--device=}"
+if [[ "$dev" == intel_backlight ]]; then
+    printf '%s\n' "$3" > "$BATTERY_IDLE_SYSFS/class/backlight/intel_backlight/brightness"
+else
+    printf '%s\n' "$3" > "$BATTERY_IDLE_SYSFS/class/leds/$dev/brightness"
+fi
 if [[ $(cat "$BATTERY_IDLE_FIXTURE/wluma") == active ]]; then
-    printf '%s\n' "$3" >> "$BATTERY_IDLE_FIXTURE/learned"
+    printf '%s:%s\n' "$dev" "$3" >> "$BATTERY_IDLE_FIXTURE/learned"
 fi
 STUB
 cat > "$fixture/bin/systemctl" <<'STUB'
@@ -45,6 +52,7 @@ reset_fixture() {
     printf 'Discharging\n' > "$BATTERY_IDLE_SYSFS/class/power_supply/BAT1/status"
     printf '600\n' > "$backlight/brightness"
     printf '1000\n' > "$backlight/max_brightness"
+    printf '25\n' > "$kbd/brightness"
     printf '[{"name":"eDP-1","active":true,"power":true},{"name":"DP-6","active":true,"power":true}]\n' > "$fixture/outputs"
     : > "$fixture/actions"
     : > "$fixture/learned"
@@ -124,4 +132,50 @@ run dim
 run off
 check_eq 'mains online prevents dim while battery discharges' 600 "$(cat "$backlight/brightness")"
 check_eq 'mains online prevents panel off while battery discharges' '' "$(cat "$fixture/actions")"
+
+reset_fixture
+run off
+check_eq 'battery panel off zeroes keyboard backlight' 0 "$(cat "$kbd/brightness")"
+check_eq 'wluma is stopped while keyboard is off' inactive "$(cat "$fixture/wluma")"
+run restore
+check_eq 'restore brings keyboard backlight back' 25 "$(cat "$kbd/brightness")"
+check_eq 'wluma runs again after keyboard restore' active "$(cat "$fixture/wluma")"
+check_eq 'wluma learns neither keyboard off nor restore' '' "$(cat "$fixture/learned")"
+
+reset_fixture
+run kbd-off
+check_eq 'global kbd-off zeroes keyboard backlight' 0 "$(cat "$kbd/brightness")"
+check_eq 'global kbd-off stops wluma' inactive "$(cat "$fixture/wluma")"
+run kbd-restore
+check_eq 'global kbd-restore brings keyboard backlight back' 25 "$(cat "$kbd/brightness")"
+check_eq 'global kbd-restore restarts wluma' active "$(cat "$fixture/wluma")"
+
+reset_fixture
+run dim
+run off
+run kbd-off
+mkdir -p "$BATTERY_IDLE_SYSFS/class/power_supply/ACAD"
+printf 'Mains\n' > "$BATTERY_IDLE_SYSFS/class/power_supply/ACAD/type"
+printf '1\n' > "$BATTERY_IDLE_SYSFS/class/power_supply/ACAD/online"
+run restore-if-ac
+check_eq 'AC restore keeps keyboard off while global DPMS holds it' 0 "$(cat "$kbd/brightness")"
+check_eq 'AC restore keeps wluma paused while global DPMS holds keyboard' inactive "$(cat "$fixture/wluma")"
+run kbd-restore
+check_eq 'global kbd-restore restores original keyboard level after battery off' 25 "$(cat "$kbd/brightness")"
+check_eq 'global kbd-restore restarts wluma once all holds clear' active "$(cat "$fixture/wluma")"
+
+reset_fixture
+run kbd-off
+printf '40\n' > "$kbd/brightness"
+run kbd-restore
+check_eq 'manual keyboard change wins over restore' 40 "$(cat "$kbd/brightness")"
+
+reset_fixture
+printf '0\n' > "$kbd/brightness"
+run kbd-off
+check_eq 'zero keyboard still pauses wluma on screen off' inactive "$(cat "$fixture/wluma")"
+run kbd-restore
+check_eq 'zero keyboard stays zero on restore' 0 "$(cat "$kbd/brightness")"
+check_eq 'zero keyboard still restarts wluma on restore' active "$(cat "$fixture/wluma")"
+
 finish
