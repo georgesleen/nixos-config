@@ -16,6 +16,7 @@
     dosfstools-fixed = prev.dosfstools.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [ ./dosfstools/lfn-remove-offsets.patch ];
     });
+    cf = final.callPackage ./cf { };
     diff-review = final.callPackage ./diff-review.nix { };
     difit = final.callPackage ./difit.nix { };
     llama-cpp-vulkan = final.callPackage ./llama-cpp-vulkan.nix {
