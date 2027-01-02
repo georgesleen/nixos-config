@@ -334,11 +334,12 @@ NOW 1400000
 KEV_CHECKED 1
 KEV CVE-2021-20090 Arcadyan Buffalo Firmware
 KEV CVE-2025-9377 TP-Link Multiple Routers
-KEV CVE-2027-99999 Brother MFC-L2710DW
+KEV CVE-2027-99999 Brother MFC-L2710DW | Default admin password derived from serial number.
 EOF
 )
-check_eq "newly published CISA KEV alerts once" \
-  "NEW_CISA_KEV cve=CVE-2027-99999 vendor=Brother product=MFC-L2710DW" "$out"
+check_eq "newly published CISA KEV alerts once with summary" \
+  'NEW_CISA_KEV cve=CVE-2027-99999 vendor=Brother product=MFC-L2710DW summary="Default admin password derived from serial number."' \
+  "$out"
 
 out=$(run_audit "$s1" <<'EOF'
 NOW 2100000

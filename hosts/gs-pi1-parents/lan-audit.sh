@@ -14,7 +14,7 @@
 #   DEV_INFO <mac> <detail...>  (optional fingerprint attached to new-device alert)
 #   OPEN_PORT <ipv4> <port>
 #   KEV_CHECKED 1               (omit when weekly CISA KEV check was skipped)
-#   KEV <cve_id> <vendor> <product...>
+#   KEV <cve_id> <vendor> <product...> [| <summary...>]
 #
 # Environment:
 #   STATE_FILE          Path to the state file (required; created if absent).
@@ -141,9 +141,16 @@ BEGIN {
   } else if (tag == "KEV" && NF >= 4) {
     cid = $2
     cur_kev_vendor[cid] = $3
-    prod = $4
-    for (i = 5; i <= NF; i++) prod = prod " " $i
-    cur_kev_product[cid] = prod
+    rest = $4
+    for (i = 5; i <= NF; i++) rest = rest " " $i
+    sep = index(rest, " | ")
+    if (sep > 0) {
+      cur_kev_product[cid] = substr(rest, 1, sep - 1)
+      cur_kev_summary[cid] = substr(rest, sep + 3)
+    } else {
+      cur_kev_product[cid] = rest
+      cur_kev_summary[cid] = ""
+    }
   }
 }
 
@@ -269,7 +276,13 @@ END {
     } else {
       for (cid in cur_kev_vendor) {
         if (!(cid in known_kev)) {
-          printf "NEW_CISA_KEV cve=%s vendor=%s product=%s\n", cid, cur_kev_vendor[cid], cur_kev_product[cid]
+          if (cur_kev_summary[cid] != "") {
+            printf "NEW_CISA_KEV cve=%s vendor=%s product=%s summary=\"%s\"\n", \
+              cid, cur_kev_vendor[cid], cur_kev_product[cid], cur_kev_summary[cid]
+          } else {
+            printf "NEW_CISA_KEV cve=%s vendor=%s product=%s\n", \
+              cid, cur_kev_vendor[cid], cur_kev_product[cid]
+          }
           known_kev[cid] = 1
         }
       }

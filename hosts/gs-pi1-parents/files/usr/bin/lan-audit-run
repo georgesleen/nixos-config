@@ -22,7 +22,7 @@ KEV_INTERVAL_SECS=604800
 RISKY_PORTS="21 23 445 3389 5900"
 INFO_PORTS="80 443 554 8080 9100"
 
-ALERT_FROM="Home Network Alerts <alerts@notify.georgesleen.com>"
+ALERT_FROM="gs-pi1-parents <alerts@notify.georgesleen.com>"
 ALERT_TO="gsleen@gmail.com,darrensleen@gmail.com,elizabethsleen@gmail.com"
 TEST_TO="gsleen@gmail.com"
 EXPECTED_DNS=""
@@ -233,6 +233,7 @@ collect_kev() {
             sub(/".*/, "", cve)
             vp = ""
             prod = ""
+            matched = 0
           }
           /"vendorProject":/ {
             vp = $0
@@ -246,11 +247,21 @@ collect_kev() {
             low = tolower(vp " " prod)
             for (i = 1; i <= n; i++) {
               if (vlist[i] != "" && index(low, vlist[i]) > 0) {
-                gsub(/ /, "_", vp)
-                printf "KEV %s %s %s\n", cve, vp, prod
+                matched = 1
                 break
               }
             }
+          }
+          /"shortDescription":/ && matched {
+            desc = $0
+            sub(/.*"shortDescription": *"/, "", desc)
+            sub(/",?[ \t\r]*$/, "", desc)
+            gsub(/\\"/, "'"'"'", desc)
+            gsub(/\\\//, "/", desc)
+            if (length(desc) > 220) desc = substr(desc, 1, 217) "..."
+            gsub(/ /, "_", vp)
+            printf "KEV %s %s %s | %s\n", cve, vp, prod, desc
+            matched = 0
           }
           END { if (expected <= 0 || seen < expected) exit 1 }
         ' > "$kev_tmp"; then
